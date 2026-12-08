@@ -1,5 +1,5 @@
 <title>Остров Бури</title>
-<meta name="claude:search" content="Браузерная 3D-игра в жанре королевской битвы: прыжок с дирижабля на остров, сбор оружия и припасов, стройка стен и рамп, буря сжимает круг. Можно играть одному против ботов, вдвоём с ботом-напарником или онлайн с другом — вместе против ботов или в дуэли один на один. Яркая низкополигональная графика, дневной цикл и погода.">
+<meta name="claude:search" content="Браузерная 3D-игра в жанре королевской битвы: прыжок с дирижабля на остров, сбор оружия и припасов, стройка стен и рамп, буря сжимает круг. Можно играть одному против ботов, вдвоём с ботом-напарником или онлайн с друзьями — отрядом до четырёх человек против ботов или в дуэли один на один. Яркая низкополигональная графика, дневной цикл и погода.">
 <link rel="artifact-thumbnail" href="thumb.jpg">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -140,20 +140,20 @@ body.touch #tutBox .td{font-size:11px}
 #useBar .track{width:180px;height:6px;background:rgba(0,0,0,.5);border:1px solid var(--line)}
 #useBar i{display:block;height:100%;width:0;background:var(--sun)}
 
-#mateBox{position:absolute;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(74px + env(safe-area-inset-bottom,0px));width:min(240px,32vw);display:grid;gap:3px;background:var(--panel-soft);border:1px solid var(--line);border-left:3px solid var(--shield);padding:6px 8px}
-#mateBox p{margin:0;display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:12px;color:var(--dim);white-space:nowrap}
-#mateBox p b{font:13px/1 var(--display);font-weight:400;color:#9fd8ff;overflow:hidden;text-overflow:ellipsis}
-#mateBox p span{overflow:hidden;text-overflow:ellipsis}
+.mateBox{position:absolute;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(74px + env(safe-area-inset-bottom,0px) + var(--i,0) * 54px);width:min(240px,32vw);display:grid;gap:3px;background:var(--panel-soft);border:1px solid var(--line);border-left:3px solid var(--shield);padding:6px 8px}
+.mateBox p{margin:0;display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:12px;color:var(--dim);white-space:nowrap}
+.mateBox p b{font:13px/1 var(--display);font-weight:400;color:#9fd8ff;overflow:hidden;text-overflow:ellipsis}
+.mateBox p span{overflow:hidden;text-overflow:ellipsis}
 .mbar{height:5px;background:rgba(0,0,0,.45)}
 .mbar.hp{height:7px}
 .mbar i{display:block;height:100%;width:0;background:var(--hp);transition:width .15s}
 .mbar.sh i{background:var(--shield)}
-#mateBox.down{border-left-color:var(--danger)}
-#mateBox.down .mbar.hp i{background:var(--danger)}
-#mateBox.down p span{color:var(--danger)}
-#mateBox.out{opacity:.55}
+.mateBox.down{border-left-color:var(--danger)}
+.mateBox.down .mbar.hp i{background:var(--danger)}
+.mateBox.down p span{color:var(--danger)}
+.mateBox.out{opacity:.55}
 .fi .mt{color:#9fd8ff}
-body.touch #mateBox{left:calc(12px + env(safe-area-inset-left,0px));top:calc(104px + env(safe-area-inset-top,0px));bottom:auto;width:min(190px,30vw);padding:4px 6px}
+body.touch .mateBox{left:calc(12px + env(safe-area-inset-left,0px));top:calc(104px + env(safe-area-inset-top,0px) + var(--i,0) * 46px);bottom:auto;width:min(190px,30vw);padding:4px 6px}
 body.touch.duo #feed{top:calc(150px + env(safe-area-inset-top,0px))}
 #vitals{position:absolute;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));display:grid;gap:6px;width:min(300px,34vw)}
 .bar{position:relative;height:24px;background:var(--panel);border:1px solid var(--line);overflow:hidden;clip-path:polygon(0 0,100% 0,calc(100% - 10px) 100%,0 100%)}
@@ -372,6 +372,8 @@ input[type=range]{width:min(200px,70vw);accent-color:var(--sun)}
 .olppl b{font:16px/1.2 var(--display);font-weight:400;color:var(--fg)}
 #olMsg.bad{color:var(--danger)}
 .olsec{display:grid;gap:12px}
+a.ghost{display:inline-block;text-decoration:none}
+.olurl{color:var(--fg);-webkit-user-select:text;user-select:text}
 .olsec+.olsec{padding-top:14px;border-top:1px solid var(--line)}
 .dcbox{display:grid;gap:10px}
 .dcstep{font-size:15px;line-height:1.5;color:var(--fg)}
@@ -528,10 +530,20 @@ body.touch .keys{display:none}
   <div id="prompt" hidden></div>
   <div id="useBar" hidden><span id="useLbl"></span><div class="track"><i id="useFill"></i></div></div>
   <div id="recapPanel" class="recap" hidden><p class="lbl">Как тебя устранили</p><div id="recapBody"></div></div>
-  <div id="mateBox" hidden>
+  <div id="mateBox" class="mateBox" hidden>
     <p class="mn"><b id="mateName"></b><span id="mateSt"></span></p>
     <div class="mbar sh"><i id="mateSh"></i></div>
     <div class="mbar hp"><i id="mateHp"></i></div>
+  </div>
+  <div id="mateBox2" class="mateBox" style="--i:1" hidden>
+    <p class="mn"><b></b><span></span></p>
+    <div class="mbar sh"><i></i></div>
+    <div class="mbar hp"><i></i></div>
+  </div>
+  <div id="mateBox3" class="mateBox" style="--i:2" hidden>
+    <p class="mn"><b></b><span></span></p>
+    <div class="mbar sh"><i></i></div>
+    <div class="mbar hp"><i></i></div>
   </div>
   <div id="vitals">
     <div class="bar sh"><i id="shFill"></i><b id="shTxt">0</b></div>
@@ -868,7 +880,16 @@ body.touch .keys{display:none}
           <button id="olJoin" class="ghost" type="button">Войти</button>
         </div>
       </div>
-      <p class="hint" id="olNone" hidden>Здесь онлайн недоступен: комнаты Claude работают только у тех, кто вошёл в claude.ai и приглашён в игру. Без аккаунта можно играть на отдельном сайте игры с собственным сервером — попроси у друга ссылку на него.</p>
+      <p class="hint" id="olNone" hidden>Здесь онлайн недоступен: комнаты Claude работают только у тех, кто вошёл в claude.ai и приглашён в игру. Играть с другом без аккаунта можно на сайте игры — ссылка ниже.</p>
+      <div id="olSite" class="olsec" hidden>
+        <p class="lbl">Друг без аккаунта Claude — играйте на сайте игры</p>
+        <p class="hint">Откройте сайт оба: там создай комнату и отправь другу ссылку и код. Аккаунты не нужны. Прогресс на сайте хранится отдельно от этой страницы.</p>
+        <div class="cta-row">
+          <a id="olSiteLink" class="ghost" href="https://ostrov-buri.onrender.com" target="_blank" rel="noopener">Открыть сайт игры</a>
+          <button id="olSiteCopy" class="ghost" type="button">Скопировать ссылку</button>
+        </div>
+        <p class="hint"><span class="olurl">ostrov-buri.onrender.com</span> <span id="olSiteMsg"></span></p>
+      </div>
       <div id="olDirectStart" class="olsec">
         <p class="lbl">Друг без Claude — напрямую, по коду приглашения</p>
         <p class="hint">Друг открывает игру по обычной ссылке, аккаунт не нужен. Вы обмениваетесь двумя кодами в любом мессенджере.</p>
@@ -1023,8 +1044,8 @@ if (typeof saved.duo === 'boolean') settings.duo = saved.duo;
 if (typeof saved.noBuild === 'boolean') settings.noBuild = saved.noBuild;
 var chBackup = null;   // the player's own choices while a weekly challenge temporarily overrides them
 // online duo ("Дуэт с другом"); the functions live in the online section near the end
-var net = { on: false, host: false, applying: false, seeding: false, room: null, api: null, code: '', peer: null, fp: null, lastP: null, skipMid: null,
-  cfg: null, mid: '', out: [], seq: 0, inSeq: 0, pn: 0, pk: new Map(), byNid: [], remote: null, shots: [], shotSeq: 0, fSeq: 0, swing: 0,
+var net = { on: false, host: false, applying: false, seeding: false, room: null, api: null, code: '', people: new Map(), lastP: new Map(), hostLabel: null, me: null, skipMid: null,
+  cfg: null, mid: '', slot: 0, roster: [], humans: [], acks: [0, 0, 0, 0], out: [], seq: 0, inSeq: [0, 0, 0, 0], pn: 0, pk: new Map(), byNid: [], remote: null, shots: [], shotSeq: 0, fSeq: [0, 0, 0, 0], swing: 0,
   sendAt: 0, rxAt: 0, stale: false, connected: false, unsub: null, busy: false, msg: '', bad: false, cut: 0, duel: false, direct: false, dc: null, apiOk: undefined };
 function saveSettings(){ try { localStorage.setItem('ostrov-buri', JSON.stringify(chBackup ? Object.assign({}, settings, chBackup) : settings)); } catch (e) {} }
 const hot = window.claude && window.claude.hot;
@@ -2067,7 +2088,7 @@ function spawnPickup(item, x, y, z){
   // online: the island's own loot gets the same ids on both sides; anything dropped later is announced to the friend
   if (net.on){
     if (net.seeding) pk.nid = 's' + (net.pn++);
-    else if (!net.applying){ pk.nid = (net.host ? 'h' : 'g') + (net.pn++); netEv('p+', [pk.nid, JSON.parse(JSON.stringify(item)), r3(x), r3(y), r3(z)]); }
+    else if (!net.applying){ pk.nid = 'n' + net.slot + '_' + (net.pn++); netEv('p+', [pk.nid, JSON.parse(JSON.stringify(item)), r3(x), r3(y), r3(z)]); }
     if (pk.nid) net.pk.set(pk.nid, pk);
   }
   return pk;
@@ -3067,7 +3088,8 @@ let CHARS = [], bots = [], player = null, mate = null;
 const ally = (a, b) => a !== b && a.team != null && a.team === b.team;
 const humanSide = (c) => !!c && (c.isPlayer || !!c.isMate || !!c.isRemote);
 const partnerOf = (c) => c.team == null ? null : CHARS.find(o => o !== c && o.alive && o.team === c.team) || null;
-function canKnock(c){ if (!settings.duo || game.mode !== 'br' || c.team == null) return false; const pt = partnerOf(c); return !!pt && pt.mode !== 'down' && pt.mode !== 'bus'; }
+// wounded rather than out, while at least one teammate is still on their feet to come and help
+function canKnock(c){ if (!settings.duo || game.mode !== 'br' || c.team == null) return false; return CHARS.some(o => o !== c && o.alive && !o.isDecoy && o.team === c.team && o.mode !== 'down' && o.mode !== 'bus'); }
 function knockDown(c, att, wname){
   if (net.on && !net.applying) netEv('kd', [cid(c), cid(att), wname]);
   if (c.vehicle) exitVehicle(c, true);
@@ -3228,7 +3250,7 @@ function damage(tg, amt, att, wname, head, bypass){
     // online: the friend's own game owns their health, and the host's game owns the bots
     // the friend (a teammate hit by the host's bots, or the opponent in a duel) takes the hit in their own game
     if (tg.isRemote || tg.netPuppet){
-      if (tg.isRemote) netEv('d', [Math.round(amt), head ? 1 : 0, wname, cid(att), bypass ? 1 : 0]);
+      if (tg.isRemote) netEv('d', [cid(tg), Math.round(amt), head ? 1 : 0, wname, cid(att), bypass ? 1 : 0]);
       else netEv('h', [tg.nid, Math.round(amt), head ? 1 : 0, wname, cid(att)]);
       tg.hurtT = 0.12;
       if (att === player){
@@ -3294,8 +3316,9 @@ function kill(v, k, wname){
     const kk = k && k !== player && !ally(k, player) ? k : null;
     game.deathInfo = { k: kk, w: wname, t: game.time, dist: kk ? Math.round(kk.pos.distanceTo(player.pos)) : 0, kHp: kk ? Math.max(0, Math.round(kk.hp)) : 0, kSh: kk ? Math.max(0, Math.round(kk.sh)) : 0 };
   }
-  // a wounded partner can't hold on alone: the whole team is out
-  if (v.team != null) for (const c of CHARS) if (c !== v && c.alive && c.team === v.team && c.mode === 'down') kill(c, k, wname);
+  // the wounded can't hold on alone: once nobody of the team is left standing, the whole team is out
+  if (v.team != null && !CHARS.some(o => o !== v && o.alive && !o.isDecoy && o.team === v.team && o.mode !== 'down'))
+    for (const c of CHARS) if (c !== v && c.alive && c.team === v.team && c.mode === 'down') kill(c, k, wname);
   afterElimination(v, k);
 }
 // match flow by teams (in solo every player is a team of one)
@@ -3304,16 +3327,20 @@ function afterElimination(v, k){
   if (!player || game.ended) return;
   if (net.on && net.duel && (v === player || v === net.remote)){ netDuelEnd(v === net.remote, k); return; }
   const myTeam = CHARS.some(c => c.alive && c.team === player.team);
-  if (v === player || (mate && v === mate)){
+  if (v === player || (v.team === player.team && humanSide(v) && !v.isDecoy)){
+    // teammates still in the game, people first (they're the ones worth watching)
+    const standing = CHARS.filter(c => c.alive && c !== player && c.team === player.team && !c.isDecoy).sort((a, b) => (b.isRemote ? 1 : 0) - (a.isRemote ? 1 : 0));
     if (!myTeam) onPlayerDeath(k);
     else if (v === player){
-      game.spectate = mate; game.deathPos.copy(player.pos); buildMode = false; showGhost(null); showArc(null); player.grap = null; stinger(false);
-      const D = game.deathInfo;
-      const after = () => { centerMsg('Напарник ещё в бою', 'Болей за него — победа засчитается обоим', 3); showRecapPanel(); };
+      game.spectate = standing[0] || mate; game.deathPos.copy(player.pos); buildMode = false; showGhost(null); showArc(null); player.grap = null; stinger(false);
+      const D = game.deathInfo, squad = standing.length > 1;
+      const after = () => { centerMsg(squad ? 'Отряд ещё в бою' : 'Напарник ещё в бою', squad ? 'Болей за друзей — победа засчитается всем' : 'Болей за него — победа засчитается обоим', 3); showRecapPanel(); };
       setTimeout(() => { if (game.state === 'play' && !game.ended && (!D || !D.k || !startReplay(D.k, D.w, after))) after(); }, 900);
       centerMsg('Тебя устранили', D && D.k ? 'Это был ' + D.k.name : '', 1.2);
+    } else {
+      if (!player.alive && game.spectate === v) game.spectate = standing[0] || null;   // watch someone else of the team
+      centerMsg(v.isRemote ? v.name + ' выбыл' : 'Напарник выбыл', player.alive && !standing.length ? 'Дальше ты один' : '', 2.2);
     }
-    else centerMsg('Напарник выбыл', 'Дальше ты один', 2.2);
   } else if (myTeam && aliveTeams() === 1) onVictory();
   else if (!myTeam && aliveTeams() === 1){ const w = CHARS.filter(c => c.alive); if (w.length) feed(`<b>${esc(w.map(c => c.name).join(' и '))}</b> <span class="w">${w.length > 1 ? 'выиграли' : 'выиграл'} матч</span>`, false); }
 }
@@ -5018,13 +5045,16 @@ function downedBot(b, dt){
   const k = 1 - Math.exp(-8 * dt); b.vel.x += (wx * DOWN_SPD - b.vel.x) * k; b.vel.z += (wz * DOWN_SPD - b.vel.z) * k;
   if (wx || wz) b.yaw = lerpAngle(b.yaw, Math.atan2(-wx, -wz), dt * 4);
 }
+// the nearest wounded teammate within reach
 function reviveTarget(p){
-  if (!settings.duo || !mate || !mate.alive || mate.mode !== 'down' || p.mode !== 'walk' || p.revive) return null;
-  return p.pos.distanceTo(mate.pos) < 2.6 ? mate : null;
+  if (!settings.duo || p.mode !== 'walk' || p.revive) return null;
+  let best = null, bd = 2.6;
+  for (const c of CHARS){ if (c === p || !c.alive || c.mode !== 'down' || c.isDecoy || c.team !== p.team) continue; const d = p.pos.distanceTo(c.pos); if (d < bd){ bd = d; best = c; } }
+  return best;
 }
 // T / "Сюда": send the companion to the spot under the crosshair; again to call it back
 function duoCommand(){
-  if (!settings.duo || !mate || !mate.alive || !player || !player.alive || game.mode !== 'br') return;
+  if (!settings.duo || !mate || !(mate.alive || netFriends().some(c => c.alive)) || !player || !player.alive || game.mode !== 'br') return;
   if (duoPing.on){ duoPing.on = false; pingMark.visible = false; mate.goal = null; feed(`<b class="me">${esc(player.name)}</b>: за мной!` + (mate.isRemote ? '' : ` · <b class="mt">${esc(mate.name)}</b>: иду к тебе`), true); sTone(880, 660, 0.12, 0.1, 'triangle', { prio: true }); if (mate.isRemote) netEv('pg', [0]); return; }
   const o = camShotOrigin(), h = traceShot(o.x, o.y, o.z, camDir.x, camDir.y, camDir.z, 220, player);
   const t = Math.min(h.t, 220); let x = o.x + camDir.x * t, z = o.z + camDir.z * t;
@@ -5243,15 +5273,21 @@ $('rpSkip').addEventListener('click', (e) => { e.stopPropagation(); endReplay();
 $('endReplay').addEventListener('click', replayFromEnd);
 canvas.addEventListener('pointerdown', () => { if (game.replay && touchMode) endReplay(); });
 
+// one card per teammate: the bot companion, the friend, or up to three friends of a squad
+const MATE_BOXES = ['mateBox', 'mateBox2', 'mateBox3'];
 function updateMateHUD(){
   const on = settings.duo && !!mate && game.mode === 'br';
-  setHidden($('mateBox'), 'mtb', !on);
-  if (!on) return;
-  const m = mate, p = player;
+  const list = !on ? [] : (net.on && !net.duel ? net.humans.filter(c => c && c !== player) : [mate]);
+  MATE_BOXES.forEach((id, i) => { const box = $(id); setHidden(box, 'mtb' + i, !list[i]); if (list[i]) drawMateBox(box, list[i], 'mt' + i); });
+}
+function drawMateBox(box, m, key){
+  if (!box._n){ box._n = box.querySelector('.mn b'); box._s = box.querySelector('.mn span'); box._sh = box.querySelector('.mbar.sh i'); box._hp = box.querySelector('.mbar.hp i'); }
+  const p = player;
   let st;
-  if (!m.alive) st = 'выбыл';
+  if (m.netGone) st = 'вышел из игры';
+  else if (!m.alive) st = 'выбыл';
   else if (m.mode === 'down') st = 'ранен — помоги!';
-  else if (m.revive) st = 'поднимает тебя';
+  else if (m.revive) st = m.revive.tg === p ? 'поднимает тебя' : 'поднимает ' + m.revive.tg.name;
   else if (m.mode === 'bus') st = 'в дирижабле';
   else if (m.mode === 'sky' || m.mode === 'glide') st = 'в полёте';
   else if (m.mode === 'drive') st = 'за рулём';
@@ -5260,12 +5296,12 @@ function updateMateHUD(){
   else if (duoPing.on) st = 'идёт к метке';
   else st = 'рядом';
   if (m.alive && m.mode !== 'bus' && p) st += ' · ' + Math.round(m.pos.distanceTo(p.pos)) + ' м';
-  setT($('mateName'), 'mtn', m.name); setT($('mateSt'), 'mts', st);
+  setT(box._n, key + 'n', m.name); setT(box._s, key + 's', st);
   const hpW = Math.round(m.alive ? m.hp : 0) + '%', shW = Math.round(m.alive && m.mode !== 'down' ? m.sh : 0) + '%';
-  if (lastV.mth !== hpW){ lastV.mth = hpW; $('mateHp').style.width = hpW; }
-  if (lastV.mts2 !== shW){ lastV.mts2 = shW; $('mateSh').style.width = shW; }
-  const cls = !m.alive ? 'out' : (m.mode === 'down' ? 'down' : '');
-  if (lastV.mtc !== cls){ lastV.mtc = cls; $('mateBox').className = cls; }
+  if (lastV[key + 'h'] !== hpW){ lastV[key + 'h'] = hpW; box._hp.style.width = hpW; }
+  if (lastV[key + 'w'] !== shW){ lastV[key + 'w'] = shW; box._sh.style.width = shW; }
+  const cls = 'mateBox' + (!m.alive ? ' out' : (m.mode === 'down' ? ' down' : ''));
+  if (lastV[key + 'c'] !== cls){ lastV[key + 'c'] = cls; box.className = cls; }
 }
 
 /* =================== player =================== */
@@ -5925,7 +5961,7 @@ function startMatch(){
   player = new Char(true, playerName(), playerLook());
   player.team = 0;
   CHARS = [player];
-  const nEnemy = Math.max(0, settings.players - 1 - (on || settings.duo ? 1 : 0));   // online the friend takes one place
+  const nEnemy = Math.max(0, settings.players - (on ? C.ro.length : (settings.duo ? 2 : 1)));   // online every person takes a place
   const enemies = [];
   const makeBots = () => {
     const names = botNames(nEnemy);
@@ -5933,7 +5969,7 @@ function startMatch(){
     pairEnemies(enemies);
   };
   if (on) seeded(C.s + 7, makeBots); else makeBots();
-  if (on) netSetupFriend(enemies, duel);
+  if (on) netSetupSquad(enemies, duel);
   else if (settings.duo) setupDuo();
   document.body.classList.toggle('duo', settings.duo); $('mateBox').hidden = !settings.duo;
   for (const ch of CHARS){ ch.mode = 'bus'; ch.pos.copy(bus.pos); }
@@ -5945,7 +5981,7 @@ function startMatch(){
   $('menu').hidden = true; $('pause').hidden = true; $('end').hidden = true; H.hud.hidden = false;
   sizeMini();
   if (duel) centerMsg('Дуэль 1 на 1', 'Соперник — ' + net.remote.name + '. ' + (nEnemy ? 'Кто из вас двоих продержится дольше, тот и победил. Боты мешают обоим. ' : 'На острове только вы двое, а буря сжимается вдвое быстрее. ') + keyLbl((net.host ? '' : 'Кликни по экрану, чтобы управлять мышью. ') + 'Пробел — прыжок', 'Жми «Прыгнуть» над нужным местом'), 6);
-  else if (on) centerMsg('Дуэт с другом', 'Ты и ' + net.remote.name + ' — одна команда. ' + keyLbl((net.host ? '' : 'Кликни по экрану, чтобы управлять мышью. ') + 'Пробел — прыжок, T — метка для друга', 'Жми «Прыгнуть» над нужным местом'), 6);
+  else if (on) centerMsg(netFriends().length > 1 ? 'Отряд из ' + (netFriends().length + 1) : 'Дуэт с другом', (netFriends().length > 1 ? 'С тобой: ' + netFriends().map(c => c.name).join(', ') + '. ' : 'Ты и ' + net.remote.name + ' — одна команда. ') + keyLbl((net.host ? '' : 'Кликни по экрану, чтобы управлять мышью. ') + 'Пробел — прыжок, T — метка для друга', 'Жми «Прыгнуть» над нужным местом'), 6);
   else if (game.challenge) centerMsg('Вызов недели: ' + game.challenge.name, game.challenge.desc + '. ' + keyLbl('Жми Пробел', 'Жми «Прыгнуть»') + ' над нужным местом', 5.5);
   else if (settings.noBuild) centerMsg('Матч без стройки', 'Прячься за баррикадами. Щит до 50 восстанавливается сам. ' + keyLbl('Жми Пробел', 'Жми «Прыгнуть»') + ' над нужным местом', 5);
   else centerMsg('Дирижабль взлетел', keyLbl('Жми Пробел', 'Жми «Прыгнуть»') + ', когда окажешься над нужным местом', 4.5);
@@ -5989,7 +6025,7 @@ function onPlayerDeath(k){
 function onVictory(){
   finishMatch(true, 1, false); game.ended = true; buildMode = false; showGhost(null);
   const duoWin = settings.duo && mate;
-  centerMsg('Победа!', duoWin ? (player.alive ? 'Ваша команда — последняя на острове' : 'Напарник дотащил победу за вас обоих') : 'Ты последний на острове', 2.5, 'kill');
+  centerMsg('Победа!', duoWin ? (player.alive ? 'Ваша команда — последняя на острове' : (net.on && netFriends().length > 1 ? 'Друзья дотащили победу за весь отряд' : 'Напарник дотащил победу за вас обоих')) : 'Ты последний на острове', 2.5, 'kill');
   stinger(true); setTimeout(() => showEnd(true, 1, null), 1800);
 }
 function showEnd(win, place, k){
@@ -5998,7 +6034,7 @@ function showEnd(win, place, k){
   if (document.pointerLockElement) document.exitPointerLock();
   mapOpen = false; H.mapWrap.hidden = true;
   $('endPlace').textContent = place;
-  $('endEyebrow').textContent = (win ? 'Победа' : 'Матч окончен') + (game.challenge ? ' · вызов недели' : '') + (net.on ? (net.duel ? ' · дуэль с другом' : ' · дуэт с другом') : (settings.duo && mate ? ' · дуэт' : '')) + (settings.noBuild ? ' · без стройки' : '');
+  $('endEyebrow').textContent = (win ? 'Победа' : 'Матч окончен') + (game.challenge ? ' · вызов недели' : '') + (net.on ? (net.duel ? ' · дуэль с другом' : (net.humans.filter(Boolean).length > 2 ? ' · отряд' : ' · дуэт с другом')) : (settings.duo && mate ? ' · дуэт' : '')) + (settings.noBuild ? ' · без стройки' : '');
   $('again').textContent = net.room ? 'В комнату' : 'Ещё раз';
   const duo = settings.duo && !!mate;
   $('endTitle').textContent = win ? (duo ? 'Остров ваш' : 'Остров твой') : (place <= 5 ? 'Почти!' : (duo ? 'Команда выбыла' : 'Тебя устранили'));
@@ -6012,6 +6048,12 @@ function showEnd(win, place, k){
     $('endSub').textContent = win ? (k === player ? 'Соперник ' + fn + ' выбит — твоим выстрелом.' : fn + ' выбыл первым — ты продержался дольше.')
       : (k && k === foe ? 'Тебя устранил ' + fn + '.' : (k && k !== player ? 'Тебя устранил ' + k.name + ', а ' + fn + ' продержался дольше.' : 'Буря забрала тебя раньше, чем ' + fn + '.'));
     $('stP').textContent = '2'; $('stPLbl').textContent = 'Дуэлянтов';
+  } else if (net.on && net.humans.filter(Boolean).length > 2){
+    // a squad: every friend's eliminations
+    const fr = net.humans.filter(c => c && c !== player);
+    $('endTitle').textContent = win ? 'Остров ваш' : (place <= 5 ? 'Почти!' : 'Отряд выбыл');
+    $('endSub').textContent = (win ? 'Ваш отряд пережил бурю и всех соперников. ' : (k && k !== player && !fr.includes(k) ? 'Последним отряд добил ' + k.name + '. ' : 'Отряд забрала буря. '))
+      + 'Устранения друзей: ' + fr.map(c => c.name + ' — ' + c.kills).join(', ') + '. Место ' + place + ' из ' + game.total + ' команд.';
   }
   clearToasts();
   const na = ms ? ms.newAch : [], recs = ms ? ms.records : [];
@@ -7378,7 +7420,7 @@ cloudStart();
 // game owns that player: movement, health, inventory, the shots they fire. Both games build the same island from one seed.
 // Presence fields: v version, r role (h/g), n nickname, lk look, st lobby|play, pv the host's settings, m match id,
 // cfg match settings, s my player, w the world (host only), f recent shots, q events not yet acknowledged, a last event applied.
-const NET_V = 1, NET_DT = 1000 / 15, NET_MODES = ['bus', 'sky', 'glide', 'walk', 'drive', 'down'], NET_WK = Object.keys(WEAP);
+const NET_V = 2, NET_DT = 1000 / 15, NET_MODES = ['bus', 'sky', 'glide', 'walk', 'drive', 'down'], NET_WK = Object.keys(WEAP);
 const NET_WORDS = ['veter', 'grom', 'volna', 'skala', 'mayak', 'chaika', 'priboi', 'tucha', 'kater', 'buran', 'shtorm', 'rif', 'laguna', 'bereg', 'parus', 'yakor'];
 function r1(x){ return Math.round(x * 10) / 10; }
 function r2(x){ return Math.round(x * 100) / 100; }
@@ -7398,8 +7440,10 @@ function seeded(seed, fn){
   try { return fn(); } finally { Math.random = keep; Error.stackTraceLimit = lim; }
 }
 // who is who inside messages: P — the sender's own player, Q — the sender's friend (so the reader's player), numbers — bots
-function cid(c){ if (!c) return null; if (c === player) return 'P'; if (net.remote && c === net.remote) return 'Q'; return typeof c.nid === 'number' ? c.nid : null; }
-function netChar(x){ if (x === 'P') return net.remote; if (x === 'Q') return player; if (typeof x === 'number') return net.byNid[x] || null; return null; }
+// people by their seat in the match: h0 is the host, h1–h3 the friends; bots by number
+function cid(c){ if (!c) return null; if (c === player) return 'h' + net.slot; if (typeof c.netSlot === 'number') return 'h' + c.netSlot; return typeof c.nid === 'number' ? c.nid : null; }
+function netChar(x){ if (typeof x === 'string' && /^h[0-3]$/.test(x)) return net.humans[+x[1]] || null; if (typeof x === 'number') return net.byNid[x] || null; return null; }
+function netFriends(){ return net.humans.filter(c => c && c !== player && !c.netGone); }
 function netAuth(c){ return c === player || (net.host && typeof c.nid === 'number'); }
 function netEv(type, args){ if (net.on && net.mid) net.out.push([++net.seq, type].concat(args)); }
 // control and invisible characters the room refuses in presence strings (built from code points so none sit in the source)
@@ -7440,13 +7484,23 @@ function netCleanCfg(c){
   if (!c || typeof c !== 'object') return null;
   return { s: (netNum(c.s, 1) >>> 0) || 1, p: [10, 20, 30].includes(c.p) ? c.p : 20, d: clamp(netNum(c.d, 1) | 0, 0, 2), nb: !!c.nb,
     tod: clamp(netNum(c.tod) | 0, 0, 3), wxs: clamp(netNum(c.wxs) | 0, 0, 4), wx: netOwn(WTYPES, c.wx) ? c.wx : 'clear', t: ((netNum(c.t, 0.35) % 1) + 1) % 1,
-    mo: c.mo === 'duel' ? 'duel' : 'coop', nob: c.mo === 'duel' && !!c.nob };
+    mo: c.mo === 'duel' ? 'duel' : 'coop', nob: c.mo === 'duel' && !!c.nob,
+    // the seats: room labels of the people playing (the host first) and their names
+    ro: Array.isArray(c.ro) ? c.ro.slice(0, 4).map(x => String(x).slice(0, 80)) : [],
+    rn: Array.isArray(c.rn) ? c.rn.slice(0, 4).map(x => netSafe(x)) : [] };
+}
+// my events can go once everyone still in the match has applied them
+function netTrim(){
+  let min = Infinity;
+  for (let i = 0; i < net.roster.length; i++){ const h = net.humans[i]; if (i === net.slot || !h || h.netGone) continue; min = Math.min(min, net.acks[i] | 0); }
+  if (min === Infinity) min = net.seq;
+  while (net.out.length && net.out[0][0] <= min) net.out.shift();
 }
 
 // ---- shots: the last fraction of a second of everyone I simulate, so the friend sees tracers and hears guns
 function netShot(ch, kind, x, y, z, proj){
   if (!net.mid || !netAuth(ch)) return;
-  if (net.host && ch !== player && net.remote && dxz(ch.pos.x, ch.pos.z, net.remote.pos.x, net.remote.pos.z) > 260) return;
+  if (net.host && ch !== player && !netFriends().some(f => dxz(ch.pos.x, ch.pos.z, f.pos.x, f.pos.z) < 260)) return;   // nobody near enough to hear it
   net.shots.push({ at: performance.now(), e: [++net.shotSeq, cid(ch), NET_WK.indexOf(kind), r1(x), r1(y), r1(z), proj ? 1 : 0] });
   if (net.shots.length > 24) net.shots.shift();
 }
@@ -7458,7 +7512,7 @@ function netFire(e){
   if (!e[6]){
     tracer(mx, my, mzz, ex, ey, ez, false);
     const dx = ex - mx, dy = ey - my, dz = ez - mzz, l = Math.hypot(dx, dy, dz) || 1;
-    if (ch !== net.remote) checkWhiz(mx, my, mzz, dx / l, dy / l, dz / l, l);
+    if (!ch.isRemote || ch.foe) checkWhiz(mx, my, mzz, dx / l, dy / l, dz / l, l);
   }
   flash(mz); sfxGun(kind, mx, my, mzz, false);
   const W = WEAP[kind]; ch.recoil = W.pel > 1 || W.scope ? 0.3 : 0.1;
@@ -7471,7 +7525,9 @@ function netMyState(){
   const p = player; if (!p) return null;
   const v = p.alive && p.mode === 'drive' ? p.vehicle : null;
   const s = [r2(game.time), r2(p.pos.x), r2(p.pos.y), r2(p.pos.z), r1(p.vel.x), r1(p.vel.z), r2(p.yaw), r2(p.pitch),
-    p.alive ? Math.max(0, NET_MODES.indexOf(p.mode)) : 6, Math.ceil(p.hp), Math.ceil(p.sh), itemCode(p), (p.onGround ? 1 : 0) | (p.aiming ? 2 : 0),
+    // flags: 1 on the ground, 2 aiming, bits 2–4 the seat of the teammate being picked up (+1)
+    p.alive ? Math.max(0, NET_MODES.indexOf(p.mode)) : 6, Math.ceil(p.hp), Math.ceil(p.sh), itemCode(p),
+    (p.onGround ? 1 : 0) | (p.aiming ? 2 : 0) | (p.revive && typeof p.revive.tg.netSlot === 'number' ? (p.revive.tg.netSlot + 1) << 2 : 0),
     p.revive ? r2(p.revive.t) : 0, net.swing, v ? vehicles.indexOf(v) : -1];
   if (v) s.push(r2(v.pos.x), r2(v.pos.y), r2(v.pos.z), r2(v.yaw), r2(v.pitch), r2(v.roll), r2(v.steer), r1(v.speed));
   return s;
@@ -7486,9 +7542,12 @@ function netWorld(budget){
     if (!(v._nt > game.time)) continue;
     w.vh.push([i, r2(v.pos.x), r2(v.pos.y), r2(v.pos.z), r2(v.yaw), r2(v.pitch), r2(v.roll), r2(v.steer), r1(v.speed), Math.round(v.hp), cid(v.driver)]);
   }
-  // bots nearest to the friend first, so a crowded island drops the far ones when the message gets full
-  const R = net.remote, list = net.byNid.filter(b => b.alive && b.mode !== 'bus');
-  if (R) list.sort((a, b) => dxz(a.pos.x, a.pos.z, R.pos.x, R.pos.z) - dxz(b.pos.x, b.pos.z, R.pos.x, R.pos.z));
+  // bots nearest to a friend first, so a crowded island drops the far ones when the message gets full
+  const F = netFriends(), list = net.byNid.filter(b => b.alive && b.mode !== 'bus');
+  if (F.length){
+    for (const b of list){ let d = 1e9; for (const f of F) d = Math.min(d, dxz(b.pos.x, b.pos.z, f.pos.x, f.pos.z)); b._nd = d; }
+    list.sort((a, b) => a._nd - b._nd);
+  }
   let used = JSON.stringify(w).length;
   for (const b of list){
     const e = [b.nid, r1(b.pos.x), r1(b.pos.y), r1(b.pos.z), r2(b.yaw), Math.max(0, NET_MODES.indexOf(b.mode)), itemCode(b), Math.ceil(b.hp), Math.ceil(b.sh), (b.onGround ? 1 : 0) | (b.aiming ? 2 : 0)];
@@ -7529,8 +7588,8 @@ function netVehTarget(v, x, y, z, yaw, pitch, roll, steer, speed){
   if (!T.on){ v.pos.set(x, y, z); v.yaw = yaw; }
   T.on = true; T.x = x; T.y = y; T.z = z; T.yaw = yaw; T.pitch = netNum(pitch); T.roll = netNum(roll); v.steer = netNum(steer); v.speed = netNum(speed);
 }
-function netApplyFriend(s){
-  const c = net.remote; if (!c || !c.alive || !Array.isArray(s) || s.length < 16 || s[8] === 6) return;
+function netApplyFriend(c, s){
+  if (!c || !c.alive || c.netGone || !Array.isArray(s) || s.length < 16 || s[8] === 6) return;
   const mode = NET_MODES[s[8]] || 'walk';
   // their car follows their own game
   const v = mode === 'drive' && s[15] >= 0 ? vehicles[s[15]] : null;
@@ -7541,7 +7600,8 @@ function netApplyFriend(s){
   }
   netPose(c, s[1], s[2], s[3], s[6], s[7], mode, s[11], s[9], s[10], s[12]);
   c.vel.x = netNum(s[4]); c.vel.z = netNum(s[5]);
-  c.revive = s[13] > 0 && player ? { tg: player, t: netNum(s[13]) } : null;
+  const rs = ((netNum(s[12]) | 0) >> 2) - 1, rtg = rs >= 0 ? net.humans[rs] : null;   // whom they're picking up
+  c.revive = s[13] > 0 && rtg ? { tg: rtg, t: netNum(s[13]) } : null;
   if (c._sw !== s[14]){ if (c._sw !== undefined) c.swingAnim = 0.45; c._sw = s[14]; }
 }
 function netApplyWorld(w){
@@ -7580,7 +7640,7 @@ function netApplyWorld(w){
 function netTick(dt){
   const k = 1 - Math.exp(-14 * dt);
   for (const v of vehicles){
-    if (v.netDriven && (!v.driver || v.driver !== net.remote)) v.netDriven = false;   // the friend got out (or was thrown out)
+    if (v.netDriven && (!v.driver || !v.driver.isRemote)) v.netDriven = false;   // the friend got out (or was thrown out)
     const T = v.net; if (!T || !T.on || !v.alive || v.driver === player) continue;
     if (!v.netDriven && !netGuest()){ T.on = false; continue; }   // the host takes a car back once the friend gets out
     const dx = T.x - v.pos.x, dy = T.y - v.pos.y, dz = T.z - v.pos.z;
@@ -7640,7 +7700,8 @@ function netStartEvent(a){
   } else if (kind === 'storm'){ evt.strikeT = 1e9; WX.flash = 1; sfxThunder(1); }
   else if (kind === 'fog') evt.fogPrev = WX.type === 'fog' ? 'clear' : WX.type;
 }
-function netHandle(type, a){
+function netHandle(type, a, from){
+  const sender = net.humans[from] || null;   // the person whose game sent this
   switch (type){
     case 'p+': {
       const it = netCleanItem(a[1]); if (!it || net.pk.has(a[0])) break;
@@ -7650,7 +7711,7 @@ function netHandle(type, a){
     case 'p-': { const pk = net.pk.get(a[0]); if (pk && pk.alive){ net.applying = true; removePickup(pk); } break; }
     case 'cr': { const cr = crates.find(c => c.nid === a[0]); if (cr && !cr.opened){ net.applying = true; openCrate(netChar(a[1]), cr); } break; }
     case 'bd': {
-      const t = netCleanBuild(a[0]), o = netChar(a[1]) || net.remote; if (!t || !o || builds.has(t.key)) break;
+      const t = netCleanBuild(a[0]), o = netChar(a[1]) || sender; if (!t || !o || builds.has(t.key)) break;
       const m = o.mats; o.mats = 1e4; net.applying = true;
       try { placeBuild(o, t); } finally { o.mats = m; }
       break;
@@ -7664,9 +7725,10 @@ function netHandle(type, a){
       launchProj(a[0], netNum(a[1]), netNum(a[2]), netNum(a[3]), netNum(a[4]), netNum(a[5]), netNum(a[6]), netChar(a[7]), clamp(netNum(a[8], 1), 1, 2));
       break;
     }
-    case 'h': { if (!net.host) break; const b = net.byNid[a[0]]; if (b && b.alive) damage(b, clamp(netNum(a[1]) | 0, 0, 300), netChar(a[4]) || net.remote, String(a[3] || '').slice(0, 30), !!a[2], false); break; }
-    case 'd': { if (!player || !player.alive) break; damage(player, clamp(netNum(a[0]) | 0, 0, 300), netChar(a[3]), String(a[2] || '').slice(0, 30), !!a[1], !!a[4]); break; }
-    case 'vh': { if (!net.host) break; const v = vehicles[a[0]]; if (v && v.alive) damageVehicle(v, clamp(netNum(a[1]), 0, 600), net.remote); break; }
+    case 'h': { if (!net.host) break; const b = net.byNid[a[0]]; if (b && b.alive) damage(b, clamp(netNum(a[1]) | 0, 0, 300), netChar(a[4]) || sender, String(a[3] || '').slice(0, 30), !!a[2], false); break; }
+    // a hit on one of the people: only that person's own game applies it
+    case 'd': { if (!player || !player.alive || netChar(a[0]) !== player) break; damage(player, clamp(netNum(a[1]) | 0, 0, 300), netChar(a[4]), String(a[3] || '').slice(0, 30), !!a[2], !!a[5]); break; }
+    case 'vh': { if (!net.host) break; const v = vehicles[a[0]]; if (v && v.alive) damageVehicle(v, clamp(netNum(a[1]), 0, 600), sender); break; }
     case 'vb': { const v = vehicles[a[0]]; if (v && v.alive){ net.applying = true; explodeVehicle(v, null); } break; }
     case 'k': netKill(a); break;
     case 'kd': { const c = netChar(a[0]); if (c && c.alive && c.mode !== 'down' && c.mode !== 'bus'){ net.applying = true; knockDown(c, netChar(a[1]), String(a[2] || '').slice(0, 30)); } break; }
@@ -7681,11 +7743,12 @@ function netHandle(type, a){
       break;
     }
     case 'pg': {
-      const nm = esc(net.remote ? net.remote.name : 'Друг');
+      if (!sender || sender.foe) break;
+      const nm = esc(sender.name);
       if (a[0]){
         duoPing.on = true; duoPing.x = netNum(a[1]); duoPing.y = netNum(a[2]); duoPing.z = netNum(a[3]); duoPing.until = game.time + 30;
         pingMark.position.set(duoPing.x, duoPing.y, duoPing.z); pingMark.visible = true;
-        feed(`<b class="mt">${nm}</b>: сюда!`, true); centerMsg('', (net.remote ? net.remote.name : 'Друг') + ' отметил место — смотри на метку', 2);
+        feed(`<b class="mt">${nm}</b>: сюда!`, true); centerMsg('', sender.name + ' отметил место — смотри на метку', 2);
         sTone(660, 990, 0.12, 0.12, 'triangle', { prio: true });
       } else { duoPing.on = false; pingMark.visible = false; feed(`<b class="mt">${nm}</b>: за мной!`, true); sTone(880, 660, 0.12, 0.1, 'triangle', { prio: true }); }
       break;
@@ -7693,30 +7756,40 @@ function netHandle(type, a){
   }
 }
 
-// ---- the friend: a person in our team whose game is somewhere else
-function netSetupFriend(enemies, duel){
-  const fp = net.fp || {};
-  const c = new Char(false, cleanName(fp.n) || 'Друг', cleanLook(fp.lk));
-  // a teammate (blue tag, seen through walls), or in a duel an opponent of their own team (red tag, only up close and in sight)
-  Object.assign(c, { isMate: !duel, isRemote: true, team: duel ? 99 : 0, mats: 0, foe: !!duel });
-  const tag = duel ? textSprite(c.name, 256, 64, 'bold 38px "Russo One", Arial, sans-serif', 'rgba(90,12,24,0.82)', '#ffb3b3')
-                   : textSprite(c.name, 256, 64, 'bold 38px "Russo One", Arial, sans-serif', 'rgba(10,40,80,0.82)', '#9fd8ff');
-  tag.material.depthTest = !!duel; tag.renderOrder = 20; tag.scale.set(1.5, 0.375, 1); tag.position.y = 2.75; c.m.root.add(tag); c.tag = tag;
-  CHARS.push(c); if (!duel) mate = c; net.remote = c; net.duel = !!duel;
-  net.byNid = enemies.slice();
-  if (!net.host) for (const b of enemies) b.netPuppet = true;   // the guest's bots just follow the host's
-}
-// someone left in the middle of a match
-function netDropRemote(){
-  const c = net.remote;
-  net.on = false; net.mid = ''; net.out = [];
-  if (c && c.alive && game.state === 'play'){
-    if (c.vehicle) netUnseat(c);
-    c.alive = false; c.m.root.visible = false; game.alive--;
-    feed(`<b class="mt">${esc(c.name)}</b> <span class="w">покинул матч</span>`, true);
-    centerMsg('Друг вышел из игры', 'Дальше ты один — боты остаются', 3);
-    afterElimination(c, null);
+// ---- the other people: each seat of the match that isn't ours gets a person whose game is somewhere else
+function netSetupSquad(enemies, duel){
+  const C = net.cfg;
+  net.humans = []; net.humans[net.slot] = player; player.netSlot = net.slot;
+  for (let i = 0; i < C.ro.length; i++){
+    if (i === net.slot) continue;
+    const pr = net.people.get(C.ro[i]) || {};
+    const c = new Char(false, cleanName(pr.n || C.rn[i]) || 'Игрок ' + (i + 1), cleanLook(pr.lk));
+    // a teammate (blue tag, seen through walls), or in a duel an opponent of their own team (red tag, only up close and in sight)
+    Object.assign(c, { isMate: !duel, isRemote: true, team: duel ? 99 : 0, mats: 0, foe: !!duel, netSlot: i });
+    const tag = duel ? textSprite(c.name, 256, 64, 'bold 38px "Russo One", Arial, sans-serif', 'rgba(90,12,24,0.82)', '#ffb3b3')
+                     : textSprite(c.name, 256, 64, 'bold 38px "Russo One", Arial, sans-serif', 'rgba(10,40,80,0.82)', '#9fd8ff');
+    tag.material.depthTest = !!duel; tag.renderOrder = 20; tag.scale.set(1.5, 0.375, 1); tag.position.y = 2.75; c.m.root.add(tag); c.tag = tag;
+    CHARS.push(c); net.humans[i] = c;
+    if (!duel && !mate) mate = c;   // the first friend also drives the single-teammate bits (pings, the old duo texts)
   }
+  net.remote = netFriends()[0] || null;
+  net.duel = !!duel;
+  net.byNid = enemies.slice();
+  if (!net.host) for (const b of enemies) b.netPuppet = true;   // a guest's bots just follow the host's
+}
+// someone left in the middle of a match: their person leaves the island, the rest play on
+function netDropHuman(c){
+  if (!c || c.netGone) return;
+  c.netGone = true;
+  if (c.vehicle) netUnseat(c);
+  if (c.alive && game.state === 'play' && !game.ended){
+    c.alive = false; c.m.root.visible = false; game.alive--;
+    feed(`<b class="${c.foe ? '' : 'mt'}">${esc(c.name)}</b> <span class="w">покинул матч</span>`, true);
+    afterElimination(c, null);
+    if (!game.ended) centerMsg(c.name + ' вышел из игры', netFriends().length ? 'Играете дальше без него' : 'Дальше ты один — боты остаются', 3);
+  }
+  if (!netFriends().length){ net.on = false; net.mid = ''; net.out = []; }   // nobody left to play with
+  else netTrim();
 }
 function netHostLeftMatch(){
   net.on = false; net.skipMid = net.mid; net.mid = '';
@@ -7728,29 +7801,44 @@ function netHostLeftMatch(){
 }
 function netMatchOver(){
   net.skipMid = net.mid || net.skipMid;
-  net.on = false; net.mid = ''; net.out = []; net.remote = null; net.byNid = []; net.pk.clear(); net.shots = []; net.stale = false;
-  // back in the room (also after the friend left mid-match and the match went on solo)
-  if (net.room && net.mine && net.mine.st !== 'lobby') netPresence({ st: 'lobby', s: null, w: null, q: null, f: null, a: 0 });
+  net.on = false; net.mid = ''; net.out = []; net.remote = null; net.humans = []; net.byNid = []; net.pk.clear(); net.shots = []; net.stale = false;
+  // back in the room (also after the friends left mid-match and the match went on solo)
+  if (net.room && net.mine && net.mine.st !== 'lobby') netPresence({ st: 'lobby', s: null, w: null, q: null, f: null, a: null });
 }
-function netBegin(cfg, mid){
+// a new match: my seat in it, and per seat what I've applied of theirs, what they've applied of mine, their last shot
+function netBegin(cfg, mid, slot){
   const C = netCleanCfg(cfg); if (!C || !net.room) return;
   if (game.state === 'play' && game.mode === 'br' && ms && !ms.done) finishMatch(false, 0, true);
   if (custom.open) closeCustom();
   for (const id of ['online', 'menu', 'end', 'pause', 'profile', 'board', 'cloudPick']) $(id).hidden = true;
   if (game.replay){ game.replay = null; $('replayUI').hidden = true; }
-  Object.assign(net, { on: true, cfg: C, mid, out: [], seq: 0, inSeq: 0, pn: 0, shots: [], shotSeq: 0, fSeq: 0, swing: 0, rxAt: performance.now(), stale: false, remote: null, byNid: [], duel: C.mo === 'duel' });
+  Object.assign(net, { on: true, cfg: C, mid, slot, roster: C.ro, out: [], seq: 0, inSeq: [0, 0, 0, 0], acks: [0, 0, 0, 0], fSeq: [0, 0, 0, 0], pn: 0, shots: [], shotSeq: 0, swing: 0,
+    rxAt: performance.now(), stale: false, remote: null, humans: [], byNid: [], duel: C.mo === 'duel' });
   net.pk.clear();
-  if (!net.host) netPresence({ st: 'play', m: mid, q: [], a: 0, f: [], s: null });
+  if (!net.host) netPresence({ st: 'play', m: mid, q: [], a: [0, 0, 0, 0], f: [], s: null });
   startMatch();
+  // a seat whose person already left the room before the match began
+  for (let i = 0; i < net.roster.length; i++) if (i !== net.slot && !net.people.has(net.roster[i])) netDropHuman(net.humans[i]);
 }
+// who plays: the host and the friends in the room, earliest first; a duel is for exactly two
+function netGuests(){ return [...net.people].filter(([, pr]) => pr.r === 'g').sort((a, b) => (netNum(a[1].jt) - netNum(b[1].jt)) || (a[0] < b[0] ? -1 : 1)); }
 function netHostStart(){
-  if (!net.room || !net.host || !net.peer) return;
+  if (!net.room || !net.host) return;
+  const guests = netGuests(), duel = settings.olMode === 1;
+  if (!guests.length || (duel && guests.length !== 1)) return;
+  const me = netMyLabel(); if (!me) return;
+  const team = [[me, { n: wardrobe.name }]].concat(guests.slice(0, 3));
   const cfg = { s: (Math.random() * 4294967295) >>> 0, p: settings.players, d: settings.diff, nb: settings.noBuild, tod: settings.tod, wxs: settings.weather,
     wx: WEATHER_SET[settings.weather] || pickWeather(true), t: r3(settings.tod ? TOD_PRESETS[settings.tod] : 0.31 + Math.random() * 0.1),
-    mo: settings.olMode === 1 ? 'duel' : 'coop', nob: settings.olMode === 1 && !settings.olBots };
+    mo: duel ? 'duel' : 'coop', nob: duel && !settings.olBots, ro: team.map(e => e[0]), rn: team.map(e => netSafe(e[1].n || 'Игрок') || 'Игрок') };
   const mid = 'm' + Date.now().toString(36);
-  netPresence({ st: 'play', m: mid, cfg, q: [], a: 0, f: [], s: null, w: null });
-  netBegin(cfg, mid);
+  netPresence({ st: 'play', m: mid, cfg, q: [], a: [0, 0, 0, 0], f: [], s: null, w: null });
+  netBegin(cfg, mid, 0);
+}
+function netMyLabel(){
+  if (net.me) return net.me;
+  try { const p = net.room.peers().find(x => x.sameTab); if (p) net.me = p.peer; } catch (e) {}
+  return net.me || null;
 }
 
 // ---- the room: joining, presence, reading the friend
@@ -7862,12 +7950,13 @@ async function netJoin(code, host){
 }
 // step into a room: Claude's own (by code) or a direct link between the two browsers — both look the same from here on
 function netAttach(room, code, host){
-  Object.assign(net, { room, code, host, direct: !!room.direct, peer: null, fp: null, lastP: null, lastPeers: null, skipMid: null, mine: {}, connected: room.connected(), on: false, mid: '' });
+  Object.assign(net, { room, code, host, direct: !!room.direct, people: new Map(), lastP: new Map(), hostLabel: null, me: null, lastPeers: null, skipMid: null, mine: {}, connected: room.connected(), on: false, mid: '' });
   net.unsub = [
     room.onPeers(() => { netPoll(); renderLobbyIfOpen(); }, (e) => netRoomLost(e)),
     room.onConnection((c) => { net.connected = c; renderLobbyIfOpen(); }, (e) => netRoomLost(e)),
   ];
-  netPresence({ v: NET_V, r: host ? 'h' : 'g', n: netSafe(wardrobe.name || 'Игрок') || 'Игрок', lk: playerLook(), st: 'lobby', pv: host ? netPreview() : null });
+  // jt: when I came in, so the host seats friends in the order they arrived
+  netPresence({ v: NET_V, r: host ? 'h' : 'g', n: netSafe(wardrobe.name || 'Игрок') || 'Игрок', lk: playerLook(), st: 'lobby', jt: Date.now(), pv: host ? netPreview() : null });
   refreshOlBtn();
 }
 
@@ -8001,73 +8090,98 @@ function netLeave(){
   const room = net.room; if (!room) return;
   if (net.on || net.mid) netMatchOver();
   for (const u of net.unsub || []) try { u(); } catch (e) {}
-  Object.assign(net, { unsub: null, room: null, peer: null, fp: null, lastP: null, lastPeers: null, code: '', connected: false, on: false, mid: '', mine: {} });
+  Object.assign(net, { unsub: null, room: null, people: new Map(), lastP: new Map(), hostLabel: null, me: null, lastPeers: null, code: '', connected: false, on: false, mid: '', mine: {} });
   room.leave().catch(() => {});
   refreshOlBtn();
 }
 function netRoomLost(e){
   if (!net.room) return;
-  if (net.peer) netFriendGone();
-  const room = net.room; net.room = null; Object.assign(net, { unsub: null, peer: null, fp: null, code: '', connected: false, on: false, mid: '' });
+  for (const [label, pr] of net.people) netPersonGone(label, pr);
+  if (!net.room) return;
+  const room = net.room; net.room = null; Object.assign(net, { unsub: null, people: new Map(), lastP: new Map(), hostLabel: null, me: null, code: '', connected: false, on: false, mid: '' });
   try { room.leave().catch(() => {}); } catch (err) {}
   net.msg = 'Связь с комнатой потеряна' + (e && e.code === 'not_granted' ? ': этому окну онлайн недоступен.' : '. Попробуй зайти снова.'); net.bad = true;
   renderLobbyIfOpen();
 }
-// the friend is the other page in the room with the opposite role (a third visitor is ignored)
+// everyone in the room who plays this game: the host (r: h) and friends (r: g); a second host on the same code is ignored
 function netPoll(){
   const room = net.room; if (!room) return;
   let peers; try { peers = room.peers(); } catch (e) { return; }
   if (peers === net.lastPeers) return;   // the same frozen snapshot: nothing new
   net.lastPeers = peers;
-  const want = net.host ? 'g' : 'h';
-  let fr = null;
+  const seen = new Map();
   for (const p of peers){
-    if (p.sameTab || p.kind !== 'viewer') continue;
+    if (p.sameTab){ net.me = p.peer; continue; }
+    if (p.kind !== 'viewer') continue;
     const pr = p.presence || {};
-    if (pr.v !== NET_V || pr.r !== want) continue;
-    if (p.peer === net.peer){ fr = p; break; }
-    if (!fr) fr = p;
+    if (pr.v !== NET_V || (pr.r !== 'h' && pr.r !== 'g')) continue;
+    if (pr.r === 'h'){
+      if (net.host) continue;
+      if (net.hostLabel ? p.peer !== net.hostLabel : [...seen.values()].some(x => x.r === 'h')) continue;
+    }
+    seen.set(p.peer, pr);
   }
-  if (!fr){ if (net.peer) netFriendGone(); return; }
-  if (fr.peer !== net.peer){ if (net.peer) netFriendGone(); net.peer = fr.peer; net.lastP = null; netFriendCame(fr.presence); }
-  if (fr.presence === net.lastP) return;
-  net.lastP = fr.presence; net.fp = fr.presence; net.rxAt = performance.now();
-  netRecv(fr.presence);
+  const before = net.people;
+  for (const [label] of before) if (!seen.has(label)) netPersonGone(label, before.get(label));
+  net.people = seen;
+  for (const [label, pr] of seen){
+    if (!before.has(label)) netPersonCame(label, pr);
+    if (net.lastP.get(label) === pr) continue;
+    net.lastP.set(label, pr);
+    netRecv(label, pr);
+  }
 }
-function netFriendCame(pr){
-  net.fp = pr;
-  if (!net.host && pr.st === 'play' && pr.m) net.skipMid = pr.m;   // a match already under way: wait for the next one
-  net.msg = (cleanName(pr.n) || 'Друг') + (net.host ? ' зашёл в комнату' : ' на связи'); net.bad = false;
+function netPersonCame(label, pr){
+  if (!net.host && pr.r === 'h' && !net.hostLabel){
+    net.hostLabel = label;
+    if (pr.st === 'play' && pr.m) net.skipMid = pr.m;   // a match already under way: wait for the next one
+  }
+  net.msg = (cleanName(pr.n) || 'Друг') + (pr.r === 'h' ? ' на связи' : ' зашёл в комнату'); net.bad = false;
   if (game.state === 'menu') sTone(660, 990, 0.12, 0.1, 'triangle', { prio: true });
+  renderLobbyIfOpen();
 }
-function netFriendGone(){
-  const name = net.fp ? cleanName(net.fp.n) || 'Друг' : 'Друг';
-  net.peer = null; net.fp = null; net.lastP = null;
-  if (net.on && game.state === 'play'){ if (net.host) netDropRemote(); else netHostLeftMatch(); }
-  else if (net.on || net.mid){ net.on = false; net.skipMid = net.mid; net.mid = ''; }
+function netPersonGone(label, pr){
+  const name = pr ? cleanName(pr.n) || 'Друг' : 'Друг';
+  net.lastP.delete(label);
+  const slot = net.mid ? net.roster.indexOf(label) : -1;
+  if (net.on && slot >= 0 && slot !== net.slot){
+    if (slot === 0 && game.state === 'play') netHostLeftMatch();   // the island can't go on without the host's game
+    else if (slot === 0){ net.on = false; net.skipMid = net.mid; net.mid = ''; }
+    else netDropHuman(net.humans[slot]);
+  }
+  if (label === net.hostLabel) net.hostLabel = null;
   net.msg = name + ' вышел из комнаты'; net.bad = false;
   // a direct link can't be reopened from one side: back to the start, a fresh pair of codes is needed
   if (net.room && net.room.direct){ netLeave(); dcReset(); net.msg = name + ' отключился. Чтобы сыграть снова, обменяйтесь кодами заново.'; }
   renderLobbyIfOpen();
 }
-function netRecv(pr){
-  if (!net.host){
-    if (pr.st === 'play' && typeof pr.m === 'string' && pr.m && pr.m !== net.mid && pr.m !== net.skipMid && pr.cfg){ netBegin(pr.cfg, pr.m); return; }
+function netRecv(label, pr){
+  if (!net.host && label === net.hostLabel){
+    // the host started a match: take my seat in it, if there is one
+    if (pr.st === 'play' && typeof pr.m === 'string' && pr.m && pr.m !== net.mid && pr.m !== net.skipMid && pr.cfg && typeof pr.cfg === 'object'){
+      const slot = Array.isArray(pr.cfg.ro) ? pr.cfg.ro.indexOf(netMyLabel()) : -1;
+      if (slot > 0 && slot < 4){ netBegin(pr.cfg, pr.m, slot); return; }
+      net.skipMid = pr.m; net.msg = 'Матч начался без тебя: в отряде максимум четверо. Подожди следующего.'; net.bad = false;
+      renderLobbyIfOpen(); return;
+    }
     if (pr.st === 'lobby' && net.on && pr.m === net.mid && game.state === 'play' && !game.ended){ netHostLeftMatch(); return; }
   }
   if (!net.on || !net.mid || pr.m !== net.mid){ renderLobbyIfOpen(); return; }
-  // what they've applied of ours, then their events in order
-  const a = netNum(pr.a) | 0; while (net.out.length && net.out[0][0] <= a) net.out.shift();
+  const slot = net.roster.indexOf(label);
+  if (slot < 0 || slot === net.slot || !net.humans[slot] || net.humans[slot].netGone) return;
+  net.rxAt = performance.now();
+  // what they've applied of mine, then their events in order
+  if (Array.isArray(pr.a)){ net.acks[slot] = netNum(pr.a[net.slot]) | 0; netTrim(); }
   if (Array.isArray(pr.q)) for (const e of pr.q){
-    if (!Array.isArray(e) || typeof e[0] !== 'number' || e[0] <= net.inSeq) continue;
-    if (e[0] !== net.inSeq + 1) break;
-    net.inSeq = e[0];
-    try { netHandle(e[1], e.slice(2)); } catch (err) { console.warn('online event', e[1], err); } finally { net.applying = false; }
+    if (!Array.isArray(e) || typeof e[0] !== 'number' || e[0] <= net.inSeq[slot]) continue;
+    if (e[0] !== net.inSeq[slot] + 1) break;
+    net.inSeq[slot] = e[0];
+    try { netHandle(e[1], e.slice(2), slot); } catch (err) { console.warn('online event', e[1], err); } finally { net.applying = false; }
     if (!net.on) return;
   }
-  if (Array.isArray(pr.f)) for (const e of pr.f){ if (Array.isArray(e) && typeof e[0] === 'number' && e[0] > net.fSeq){ net.fSeq = e[0]; try { netFire(e); } catch (err) {} } }
-  netApplyFriend(pr.s);
-  if (!net.host) netApplyWorld(pr.w);
+  if (Array.isArray(pr.f)) for (const e of pr.f){ if (Array.isArray(e) && typeof e[0] === 'number' && e[0] > net.fSeq[slot]){ net.fSeq[slot] = e[0]; try { netFire(e); } catch (err) {} } }
+  netApplyFriend(net.humans[slot], pr.s);
+  if (!net.host && slot === 0) netApplyWorld(pr.w);
 }
 // once a frame: read the friend, and ~15 times a second tell them where we are
 function netFrame(){
@@ -8080,7 +8194,7 @@ function netFrame(){
   }
   if (!net.on || !net.mid || now - net.sendAt < NET_DT) return;
   net.sendAt = now;
-  const patch = { s: netMyState(), a: net.inSeq, f: netRecentShots(), q: netQueue(1100) };
+  const patch = { s: netMyState(), a: net.inSeq.slice(), f: netRecentShots(), q: netQueue(1100) };
   if (net.host) patch.w = netWorld(Math.max(500, 3750 - (net.base || 0) - jbytes(patch) - net.cut));
   room.presence(patch).catch((e) => { if (e && e.code === 'invalid_argument') net.cut = Math.min(2400, net.cut + 300); });
 }
@@ -8123,30 +8237,38 @@ function renderLobby(){
   const cl = onClaude();
   $('olDirectStart').hidden = srv || cl;
   $('olNone').hidden = !(cl && net.apiOk === false);
+  $('olSite').hidden = !cl;   // on claude.ai: the game's own site, where a friend needs no account
   $('olFoot').textContent = srv ? 'Игра и комнаты работают через сервер этого сайта: без аккаунтов и в любой сети. Если сервер давно не открывали, первая загрузка может занять до минуты.'
-    : cl ? 'Комнаты работают, когда оба вошли в claude.ai и друг приглашён в игру через «Поделиться». Для друга без аккаунта Claude игру можно запустить на своём сайте с сервером — тогда хватит ссылки и кода комнаты.'
+    : cl ? 'Комнаты здесь работают, когда оба вошли в claude.ai и друг приглашён в игру через «Поделиться». С другом без Claude играйте на сайте игры. Если его давно не открывали, первая загрузка займёт до минуты.'
     : OL_FOOT;
   $('olCreate').disabled = net.busy; $('olJoin').disabled = net.busy;
   if (d) renderDirect(d);
-  const fp = net.fp;
+  const hostP = net.host ? null : net.people.get(net.hostLabel), guests = inRoom ? netGuests() : [];
   let msg = net.msg || '';
   if (inRoom){
-    $('olCodeLbl').textContent = net.direct ? 'Прямое подключение — без аккаунтов' : 'Код комнаты — продиктуй его другу';
+    $('olCodeLbl').textContent = net.direct ? 'Прямое подключение — без аккаунтов' : 'Код комнаты — продиктуй его друзьям';
     $('olCodeTxt').textContent = net.direct ? 'Напрямую' : net.code.toUpperCase();
-    const me = esc(cleanName(wardrobe.name) || 'Ты'), fr = fp ? esc(cleanName(fp.n) || 'Друг') : '';
-    $('olPeople').innerHTML = `<li class="on"><b>${me}</b><span class="hint">это ты · ${net.host ? 'создал комнату' : 'гость'}</span></li>`
-      + (fp ? `<li class="on"><b>${fr}</b><span class="hint">${net.host ? 'гость' : 'создал комнату'}${fp.st === 'play' ? ' · сейчас в матче' : ''}</span></li>`
-            : `<li class="wait">${net.host ? 'Ждём друга — пусть откроет «С другом» и введёт код' : 'Ждём того, кто создал комнату…'}</li>`);
-    const pv = net.host ? netPreview() : (fp && fp.pv);
+    // everyone in the room: me, the host (for a friend), the friends in the order they came
+    const row = (pr, role) => `<li class="on"><b>${esc(cleanName(pr.n) || 'Игрок')}</b><span class="hint">${role}${pr.st === 'play' ? ' · сейчас в матче' : ''}</span></li>`;
+    let html = `<li class="on"><b>${esc(cleanName(wardrobe.name) || 'Ты')}</b><span class="hint">это ты · ${net.host ? 'создал комнату' : 'в отряде'}</span></li>`;
+    if (hostP) html += row(hostP, 'создал комнату');
+    guests.forEach(([, pr], i) => { html += row(pr, i < 3 ? 'в отряде' : 'ждёт: в отряде уже четверо'); });
+    if (net.host && !guests.length) html += `<li class="wait">Ждём друзей — до трёх человек. Пусть откроют «С другом» и введут код</li>`;
+    else if (!net.host && !hostP) html += `<li class="wait">Ждём того, кто создал комнату…</li>`;
+    $('olPeople').innerHTML = html;
+    const pv = net.host ? netPreview() : (hostP && hostP.pv);
     $('olCfg').textContent = pv ? netCfgText(pv) + (net.host ? '. Игроков, ботов и стройку меняй в главном меню' : '') : '';
     $('olOpts').hidden = !net.host;
     $('olm0').setAttribute('aria-checked', String(settings.olMode !== 1)); $('olm1').setAttribute('aria-checked', String(settings.olMode === 1));
     $('olBotsOpt').hidden = settings.olMode !== 1;
     $('olb1').setAttribute('aria-checked', String(settings.olBots)); $('olb0').setAttribute('aria-checked', String(!settings.olBots));
-    const go = $('olGo'); go.hidden = !net.host; go.disabled = !net.host || !fp || !net.connected || net.on;
+    const duel = settings.olMode === 1;
+    const go = $('olGo'); go.hidden = !net.host; go.disabled = !net.host || !guests.length || !net.connected || net.on || (duel && guests.length !== 1);
     if (!net.connected) msg = 'Подключаемся к комнате…';
-    else if (!net.host && fp && fp.st === 'play' && fp.m === net.skipMid) msg = 'Друг сейчас в матче — подожди, пока он вернётся в комнату.';
-    else if (!net.host && fp) msg = msg || 'Матч начнёт ' + (cleanName(fp.n) || 'друг') + '.';
+    else if (net.host && duel && guests.length > 1) msg = 'Дуэль — только для двоих. Для отряда выбери «Вместе против ботов».';
+    else if (net.host && guests.length > 3) msg = 'В отряде максимум четверо: в матч пойдут первые трое друзей.';
+    else if (!net.host && hostP && hostP.st === 'play' && hostP.m === net.skipMid) msg = 'Друзья сейчас в матче — подожди, пока они вернутся в комнату.';
+    else if (!net.host && hostP) msg = msg || 'Матч начнёт ' + (cleanName(hostP.n) || 'хозяин комнаты') + '.';
   }
   const el = $('olMsg'); el.textContent = msg; el.classList.toggle('bad', !!net.bad && !!msg);
 }
@@ -8174,6 +8296,13 @@ $('dcHost').addEventListener('click', () => { $('dcIn').value = ''; dcHostStart(
 $('dcGuest').addEventListener('click', () => { $('dcIn').value = ''; dcGuestStart(); });
 $('dcGo').addEventListener('click', () => { if (net.dc && net.dc.role === 'h') dcHostAnswer(); else dcGuestAccept(); });
 $('dcCopy').addEventListener('click', dcCopy);
+// the game's own site, for a friend without Claude: copy its address to send in a messenger
+$('olSiteCopy').addEventListener('click', async () => {
+  const url = $('olSiteLink').href.replace(/\/$/, '');
+  let ok = false;
+  try { if (navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(url); ok = true; } } catch (e) {}
+  $('olSiteMsg').textContent = ok ? '— скопировано, отправь другу' : '— выдели адрес и скопируй сам';
+});
 $('dcCancel').addEventListener('click', () => { dcReset(); net.msg = ''; net.bad = false; renderLobby(); });
 $('olGo').addEventListener('click', netHostStart);
 // the host picks the kind of match; the guest sees it in the line under the names
