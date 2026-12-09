@@ -1,5 +1,5 @@
 <title>Остров Бури</title>
-<meta name="claude:search" content="Браузерная 3D-игра в жанре королевской битвы: прыжок с дирижабля на остров, сбор оружия и припасов, стройка стен и рамп, буря сжимает круг. Можно играть одному против ботов, вдвоём с ботом-напарником или онлайн с друзьями — отрядом до четырёх человек против ботов или в дуэли один на один. Яркая низкополигональная графика, дневной цикл и погода.">
+<meta name="claude:search" content="Браузерная 3D-игра в жанре королевской битвы: прыжок с дирижабля на остров, сбор оружия и припасов, стройка стен и рамп, буря сжимает круг. Можно играть одному против ботов, вдвоём с ботом-напарником или онлайн с друзьями — отрядом до четырёх человек против ботов или каждый сам за себя, в том числе в дуэли один на один. Яркая низкополигональная графика, дневной цикл и погода.">
 <link rel="artifact-thumbnail" href="thumb.jpg">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -950,11 +950,11 @@ body.touch .keys{display:none}
           <span class="lbl" id="olModeLbl">Режим</span>
           <div class="seg" role="radiogroup" aria-labelledby="olModeLbl">
             <button type="button" role="radio" id="olm0">Вместе против ботов</button>
-            <button type="button" role="radio" id="olm1">Дуэль 1 на 1</button>
+            <button type="button" role="radio" id="olm1">Каждый сам за себя</button>
           </div>
         </div>
         <div class="opt" id="olBotsOpt">
-          <span class="lbl" id="olBotsLbl">Боты в дуэли</span>
+          <span class="lbl" id="olBotsLbl">Боты</span>
           <div class="seg" role="radiogroup" aria-labelledby="olBotsLbl">
             <button type="button" role="radio" id="olb1">Есть</button>
             <button type="button" role="radio" id="olb0">Без ботов</button>
@@ -3353,7 +3353,7 @@ function kill(v, k, wname){
 function aliveTeams(){ const s = new Set(); for (const c of CHARS) if (c.alive && !c.dummy && !c.popup && !c.isDecoy) s.add(c.team); return s.size; }
 function afterElimination(v, k){
   if (!player || game.ended) return;
-  if (net.on && net.duel && (v === player || v === net.remote)){ netDuelEnd(v === net.remote, k); return; }
+  if (net.on && net.duel && (v === player || v.isRemote)){ netFfaOut(v, k); return; }
   const myTeam = CHARS.some(c => c.alive && c.team === player.team);
   if (v === player || (v.team === player.team && humanSide(v) && !v.isDecoy)){
     // teammates still in the game, people first (they're the ones worth watching)
@@ -6151,7 +6151,8 @@ function startMatch(){
   lastGap = -1;
   $('menu').hidden = true; $('pause').hidden = true; $('end').hidden = true; H.hud.hidden = false;
   sizeMini();
-  if (duel) centerMsg('Дуэль 1 на 1', 'Соперник — ' + net.remote.name + '. ' + (nEnemy ? 'Кто из вас двоих продержится дольше, тот и победил. Боты мешают обоим. ' : 'На острове только вы двое, а буря сжимается вдвое быстрее. ') + keyLbl((net.host ? '' : 'Кликни по экрану, чтобы управлять мышью. ') + 'Пробел — прыжок', 'Жми «Прыгнуть» над нужным местом'), 6);
+  if (duel && netFriends().length > 1) centerMsg('Каждый сам за себя', 'Соперники: ' + netFriends().map(c => c.name).join(', ') + '. Побеждает тот, кто последним из вас останется на острове. ' + (nEnemy ? 'Боты мешают всем. ' : 'Ботов нет, буря сжимается вдвое быстрее. ') + keyLbl((net.host ? '' : 'Кликни по экрану, чтобы управлять мышью. ') + 'Пробел — прыжок', 'Жми «Прыгнуть» над нужным местом'), 6);
+  else if (duel) centerMsg('Дуэль 1 на 1', 'Соперник — ' + net.remote.name + '. ' + (nEnemy ? 'Кто из вас двоих продержится дольше, тот и победил. Боты мешают обоим. ' : 'На острове только вы двое, а буря сжимается вдвое быстрее. ') + keyLbl((net.host ? '' : 'Кликни по экрану, чтобы управлять мышью. ') + 'Пробел — прыжок', 'Жми «Прыгнуть» над нужным местом'), 6);
   else if (on) centerMsg(netFriends().length > 1 ? 'Отряд из ' + (netFriends().length + 1) : 'Дуэт с другом', (netFriends().length > 1 ? 'С тобой: ' + netFriends().map(c => c.name).join(', ') + '. ' : 'Ты и ' + net.remote.name + ' — одна команда. ') + keyLbl((net.host ? '' : 'Кликни по экрану, чтобы управлять мышью. ') + 'Пробел — прыжок, T — метка для друга', 'Жми «Прыгнуть» над нужным местом'), 6);
   else if (game.challenge) centerMsg('Вызов недели: ' + game.challenge.name, game.challenge.desc + '. ' + keyLbl('Жми Пробел', 'Жми «Прыгнуть»') + ' над нужным местом', 5.5);
   else if (settings.noBuild) centerMsg('Матч без стройки', 'Прячься за баррикадами. Щит до 50 восстанавливается сам. ' + keyLbl('Жми Пробел', 'Жми «Прыгнуть»') + ' над нужным местом', 5);
@@ -6205,7 +6206,7 @@ function showEnd(win, place, k){
   if (document.pointerLockElement) document.exitPointerLock();
   mapOpen = false; H.mapWrap.hidden = true;
   $('endPlace').textContent = place;
-  $('endEyebrow').textContent = (win ? 'Победа' : 'Матч окончен') + (game.challenge ? ' · вызов недели' : '') + (net.on ? (net.duel ? ' · дуэль с другом' : (net.humans.filter(Boolean).length > 2 ? ' · отряд' : ' · дуэт с другом')) : (settings.duo && mate ? ' · дуэт' : '')) + (settings.noBuild ? ' · без стройки' : '');
+  $('endEyebrow').textContent = (win ? 'Победа' : 'Матч окончен') + (game.challenge ? ' · вызов недели' : '') + (net.on ? (net.duel ? (net.humans.filter(Boolean).length > 2 ? ' · каждый сам за себя' : ' · дуэль с другом') : (net.humans.filter(Boolean).length > 2 ? ' · отряд' : ' · дуэт с другом')) : (settings.duo && mate ? ' · дуэт' : '')) + (settings.noBuild ? ' · без стройки' : '');
   $('again').textContent = net.room ? 'В комнату' : 'Ещё раз';
   // an online match: the table of everyone in it, the series, and the rematch button take the lead
   const olEnd = !!(net.mid && net.roster.length && net.humans.length);
@@ -6217,12 +6218,19 @@ function showEnd(win, place, k){
   else $('endSub').textContent = win ? 'Ты пережил бурю и всех соперников.' : (k && k !== player ? 'Тебя устранил ' + k.name + '. ' : 'Тебя забрала буря. ') + 'Место ' + place + ' из ' + game.total + '.';
   $('stK').textContent = player.kills; $('stD').textContent = Math.round(player.dmgDealt); $('stT').textContent = fmtTime(game.time); $('stP').textContent = game.total;
   $('stPLbl').textContent = duo ? 'Команд' : 'Игроков';
-  if (net.on && net.duel){
-    const foe = net.remote, fn = foe ? foe.name : 'Соперник';
+  if (net.on && net.duel && netHumans().length === 2){
+    const foe = netHumans().find(c => c !== player), fn = foe ? foe.name : 'Соперник';
     $('endTitle').textContent = win ? 'Дуэль твоя' : 'Дуэль проиграна';
     $('endSub').textContent = win ? (k === player ? 'Соперник ' + fn + ' выбит — твоим выстрелом.' : fn + ' выбыл первым — ты продержался дольше.')
       : (k && k === foe ? 'Тебя устранил ' + fn + '.' : (k && k !== player ? 'Тебя устранил ' + k.name + ', а ' + fn + ' продержался дольше.' : 'Буря забрала тебя раньше, чем ' + fn + '.'));
     $('stP').textContent = '2'; $('stPLbl').textContent = 'Дуэлянтов';
+  } else if (net.on && net.duel){
+    // each against all, three or four people
+    const n = netHumans().length, W = net.ffaWinner;
+    $('endTitle').textContent = win ? 'Остров твой' : (place === 2 ? 'Почти!' : 'Ты выбыл');
+    $('endSub').textContent = win ? 'Ты пережил всех друзей' + (player.kills ? ' и выбил ' + player.kills + ' ' + plural(player.kills, 'соперника', 'соперников', 'соперников') : '') + '.'
+      : 'Победил ' + (W ? W.name : 'другой игрок') + '. ' + (k && k !== player ? 'Тебя выбил ' + k.name + '. ' : 'Тебя забрала буря. ') + 'Твоё место — ' + place + ' из ' + n + '.';
+    $('stP').textContent = String(n); $('stPLbl').textContent = 'Игроков';
   } else if (net.on && net.humans.filter(Boolean).length > 2){
     // a squad: every friend's eliminations
     const fr = net.humans.filter(c => c && c !== player);
@@ -7836,20 +7844,43 @@ function netTick(dt){
     c.yaw = lerpAngle(c.yaw, T.yaw, k); c.pitch += (T.pitch - c.pitch) * k;
     stepSfx(c, dt);
   }
-  const R = net.remote; if (R && R.foe && R.tag) R.tag.visible = !!player && R.pos.distanceTo(player.pos) < 40;
+  for (const R of netFriends()) if (R.foe && R.tag) R.tag.visible = !!player && R.alive && R.pos.distanceTo(player.pos) < 40;
 }
-// a duel ends the moment one of the two people is out: whoever lasted longer wins, whatever is left of the bots
-function netDuelEnd(win, k){
+// each against all (two people make it a duel): the last person on the island wins, whatever is left of the bots.
+// Whoever is out earlier watches the others until there's a winner; then everyone gets the results at once.
+function netHumans(){ return net.humans.filter(Boolean); }
+function netPlace(c){ const n = netHumans().length, i = net.outOrder.indexOf(c.netSlot); return i < 0 ? 1 : n - i; }
+function netFfaOut(v, k){
   if (game.ended) return;
-  const foe = net.remote;
-  game.ended = true; game.killer = k && k !== player ? k : null; if (!player.alive) game.deathPos.copy(player.pos);
+  if (typeof v.netSlot === 'number' && !net.outOrder.includes(v.netSlot)) net.outOrder.push(v.netSlot);
+  const alive = netHumans().filter(c => c.alive && !c.netGone);
+  if (alive.length <= 1){ netFfaEnd(alive[0] || v, k); return; }
+  if (v === player){
+    game.spectate = alive[0]; game.deathPos.copy(player.pos); buildMode = false; showGhost(null); showArc(null); player.grap = null; stinger(false);
+    centerMsg('Ты выбыл', netPlace(player) + ' место · смотри, кто победит', 3);
+  } else {
+    if (!player.alive && game.spectate === v) game.spectate = alive[0];
+    centerMsg(v.name + ' выбыл', 'Осталось ' + alive.length + ' из ' + netHumans().length, 2.2);
+  }
+}
+function netFfaEnd(winner, k){
+  if (game.ended) return;
+  const win = winner === player, place = netPlace(player), n = netHumans().length, duel = n === 2;
+  net.ffaWinner = winner;
+  // the winner's results speak of the last elimination; everyone else's of who put THEM out
+  const lastK = k;
+  if (!win) k = !player.alive && game.deathInfo ? game.deathInfo.k : null;
+  game.ended = true; game.killer = k && k !== player ? k : null; if (!player.alive && !game.spectate) game.deathPos.copy(player.pos);
   buildMode = false; showGhost(null); showArc(null); player.grap = null;
-  finishMatch(win, win ? 1 : 2, false);
-  const fn = foe ? foe.name : 'Соперник';
-  if (win) centerMsg('Дуэль твоя!', k === player ? fn + ' повержен' : fn + ' выбыл первым', 2.6, 'kill');
-  else centerMsg('Дуэль проиграна', k && k === foe ? 'Тебя устранил ' + fn : fn + ' продержался дольше', 2.6);
-  stinger(win);
-  setTimeout(() => showEnd(win, win ? 1 : 2, k), 1800);
+  finishMatch(win, place, false);
+  const others = netHumans().filter(c => c !== player), fn = others[0] ? others[0].name : 'Соперник';
+  if (duel){
+    if (win) centerMsg('Дуэль твоя!', k === player ? fn + ' повержен' : fn + ' выбыл первым', 2.6, 'kill');
+    else centerMsg('Дуэль проиграна', k && k === others[0] ? 'Тебя устранил ' + fn : fn + ' продержался дольше', 2.6);
+  } else if (win) centerMsg('Ты победил!', 'Последний из ' + n + ' на острове', 2.6, 'kill');
+  else centerMsg('Победил ' + winner.name, 'Твоё место — ' + place + ' из ' + n, 2.6);
+  if (win || player.alive) stinger(win);
+  setTimeout(() => showEnd(win, place, k), 1800);
 }
 
 // ---- reliable events, applied in order
@@ -7936,7 +7967,7 @@ function netSetupSquad(enemies, duel){
     const pr = net.people.get(C.ro[i]) || {};
     const c = new Char(false, cleanName(pr.n || C.rn[i]) || 'Игрок ' + (i + 1), cleanLook(pr.lk));
     // a teammate (blue tag, seen through walls), or in a duel an opponent of their own team (red tag, only up close and in sight)
-    Object.assign(c, { isMate: !duel, isRemote: true, team: duel ? 99 : 0, mats: 0, foe: !!duel, netSlot: i });
+    Object.assign(c, { isMate: !duel, isRemote: true, team: duel ? 90 + i : 0, mats: 0, foe: !!duel, netSlot: i });   // each against all: a team of one per seat
     const tag = duel ? textSprite(c.name, 256, 64, 'bold 38px "Russo One", Arial, sans-serif', 'rgba(90,12,24,0.82)', '#ffb3b3')
                      : textSprite(c.name, 256, 64, 'bold 38px "Russo One", Arial, sans-serif', 'rgba(10,40,80,0.82)', '#9fd8ff');
     tag.material.depthTest = !!duel; tag.renderOrder = 20; tag.scale.set(1.5, 0.375, 1); tag.position.y = 2.75; c.m.root.add(tag); c.tag = tag;
@@ -7984,7 +8015,7 @@ function netBegin(cfg, mid, slot){
   for (const id of ['online', 'menu', 'end', 'pause', 'profile', 'board', 'cloudPick']) $(id).hidden = true;
   if (game.replay){ game.replay = null; $('replayUI').hidden = true; }
   Object.assign(net, { on: true, cfg: C, mid, slot, roster: C.ro, out: [], seq: 0, inSeq: [0, 0, 0, 0], acks: [0, 0, 0, 0], fSeq: [0, 0, 0, 0], pn: 0, shots: [], shotSeq: 0, swing: 0,
-    rxAt: performance.now(), stale: false, remote: null, humans: [], byNid: [], duel: C.mo === 'duel', stopT: null });
+    rxAt: performance.now(), stale: false, remote: null, humans: [], byNid: [], duel: C.mo === 'duel', stopT: null, outOrder: [], ffaWinner: null });
   net.pk.clear();
   if (!net.host) netPresence({ st: 'play', m: mid, q: [], a: [0, 0, 0, 0], f: [], s: null, rd: null });
   startMatch();
@@ -7995,8 +8026,8 @@ function netBegin(cfg, mid, slot){
 function netGuests(){ return [...net.people].filter(([, pr]) => pr.r === 'g').sort((a, b) => (netNum(a[1].jt) - netNum(b[1].jt)) || (a[0] < b[0] ? -1 : 1)); }
 function netHostStart(){
   if (!net.room || !net.host) return;
-  const guests = netGuests(), duel = settings.olMode === 1;
-  if (!guests.length || (duel && guests.length !== 1)) return;
+  const guests = netGuests(), duel = settings.olMode === 1;   // "каждый сам за себя": two people make it a duel
+  if (!guests.length) return;
   const me = netMyLabel(); if (!me) return;
   const team = [[me, { n: wardrobe.name }]].concat(guests.slice(0, 3));
   const cfg = { s: (Math.random() * 4294967295) >>> 0, p: settings.players, d: settings.diff, nb: settings.noBuild, tod: settings.tod, wxs: settings.weather,
@@ -8100,7 +8131,7 @@ function netPreview(){ return { p: settings.players, d: settings.diff, nb: setti
 function netCfgText(pv){
   if (!pv || typeof pv !== 'object') return '';
   const bots = clamp(pv.p | 0, 2, 30) + ' игроков · боты: ' + (['новички', 'бойцы', 'профи'][pv.d | 0] || 'бойцы'), build = pv.nb ? ' · без стройки' : ' · со стройкой';
-  if (pv.mo === 'duel') return 'Дуэль 1 на 1 · ' + (pv.nob ? 'без ботов, буря вдвое быстрее' : bots) + build;
+  if (pv.mo === 'duel') return 'Каждый сам за себя (вдвоём — дуэль) · ' + (pv.nob ? 'без ботов, буря вдвое быстрее' : bots) + build;
   return 'Вместе против ботов · ' + bots + build;
 }
 async function netJoin(code, host){
@@ -8394,14 +8425,18 @@ function netSeriesRecord(win){
   const key = (net.duel ? 'd' : 'c') + ':' + net.roster.slice().sort().join(',');
   if (!net.series || net.series.key !== key) net.series = { key, games: 0, wins: 0, by: {} };
   const S = net.series; S.lastMid = net.mid; S.games++;
-  if (net.duel){ const mine = net.roster[net.slot], foe = net.roster.find(l => l !== mine); const w = win ? mine : foe; S.by[w] = (S.by[w] || 0) + 1; }
+  if (net.duel){
+    const W = net.ffaWinner, w = W && typeof W.netSlot === 'number' ? net.roster[W.netSlot] : (win ? net.roster[net.slot] : net.roster.find(l => l !== net.roster[net.slot]));
+    S.by[w] = (S.by[w] || 0) + 1;
+  }
   else if (win) S.wins++;
 }
 function renderEndTeam(){
   const box = $('endTeam'), on = !!(net.mid && net.roster.length && net.humans.length && player);
   box.hidden = !on; if (!on) return;
   box.classList.toggle('duel', !!net.duel);
-  $('endTeamLbl').textContent = net.duel ? 'Итоги дуэли' : (net.humans.filter(Boolean).length > 2 ? 'Итоги отряда' : 'Итоги дуэта');
+  const many = net.humans.filter(Boolean).length > 2;
+  $('endTeamLbl').textContent = net.duel ? (many ? 'Итоги: каждый сам за себя' : 'Итоги дуэли') : (many ? 'Итоги отряда' : 'Итоги дуэта');
   const rows = [];
   for (let i = 0; i < net.roster.length; i++){
     const c = net.humans[i]; if (!c) continue;
@@ -8411,13 +8446,19 @@ function renderEndTeam(){
     const k = st ? netNum(st[1]) | 0 : c.kills | 0, d = st ? netNum(st[2]) | 0 : null, r = st ? netNum(st[3]) | 0 : null, t = st ? netNum(st[4]) | 0 : null;
     rows.push({ c, k, d, r, t, gone: !!c.netGone, alive: !c.netGone && (st ? !!st[5] : c.alive), score: k * 100 + (d || 0) + (r || 0) * 60 });
   }
-  rows.sort((a, b) => b.score - a.score);
-  const best = rows[0] && rows[0].score > 0 ? rows[0] : null;
-  $('endTeamBody').innerHTML = rows.map(R => `<tr class="${R.c === player ? 'me' : ''}"><td>${esc(R.c.name)}${R === best ? '<span class="mvp">лучший</span>' : ''}</td><td>${R.k}</td><td>${R.d == null ? '—' : R.d}</td><td>${R.r == null ? '—' : R.r}</td>`
+  // a team match: best player by score; each against all: by place, the winner on top
+  let best;
+  if (net.duel){
+    for (const R of rows) R.place = netPlace(R.c);
+    rows.sort((a, b) => a.place - b.place);
+    best = game.ended && rows[0] && rows[0].place === 1 ? rows[0] : null;
+  } else { rows.sort((a, b) => b.score - a.score); best = rows[0] && rows[0].score > 0 ? rows[0] : null; }
+  $('endTeamBody').innerHTML = rows.map(R => `<tr class="${R.c === player ? 'me' : ''}"><td>${net.duel && many ? R.place + '. ' : ''}${esc(R.c.name)}${R === best ? '<span class="mvp">' + (net.duel ? 'победитель' : 'лучший') + '</span>' : ''}</td><td>${R.k}</td><td>${R.d == null ? '—' : R.d}</td><td>${R.r == null ? '—' : R.r}</td>`
     + `<td class="${R.alive ? '' : 'out'}">${R.gone ? 'вышел' : (R.t == null ? '—' : fmtTime(R.t)) + (R.alive ? ' · жив' : '')}</td></tr>`).join('');
   const S = net.series; let ser = '';
   if (S && S.games){
-    if (net.duel){ const mine = net.roster[net.slot], foe = net.roster.find(l => l !== mine), fc = net.humans[net.roster.indexOf(foe)]; ser = 'Счёт серии: ' + (S.by[mine] || 0) + ' : ' + (S.by[foe] || 0) + (fc ? ' с ' + fc.name : ''); }
+    if (net.duel && !many){ const mine = net.roster[net.slot], foe = net.roster.find(l => l !== mine), fc = net.humans[net.roster.indexOf(foe)]; ser = 'Счёт серии: ' + (S.by[mine] || 0) + ' : ' + (S.by[foe] || 0) + (fc ? ' с ' + fc.name : ''); }
+    else if (net.duel) ser = 'Победы в серии: ' + net.roster.map((l, i) => [net.humans[i], S.by[l] || 0]).filter(e => e[0]).sort((a, b) => b[1] - a[1]).map(e => e[0].name + ' ' + e[1]).join(' · ');
     else ser = 'Серия: ' + S.wins + ' ' + plural(S.wins, 'победа', 'победы', 'побед') + ' из ' + S.games;
   }
   $('endSeries').textContent = ser;
@@ -8429,10 +8470,10 @@ function renderRematch(){
   if (!net.room){ b.hidden = true; hint.textContent = 'Комната закрыта — для реванша создайте новую'; return; }
   b.hidden = false;
   if (net.host){
-    const guests = netGuests(), duel = settings.olMode === 1, ready = guests.filter(([, pr]) => pr.rd === net.mid).length;
+    const guests = netGuests(), ready = guests.filter(([, pr]) => pr.rd === net.mid).length;
     b.textContent = 'Реванш';
-    b.disabled = !guests.length || (duel && guests.length !== 1);
-    hint.textContent = !guests.length ? 'Друзья вышли из комнаты' : (duel && guests.length !== 1 ? 'Дуэль — только для двоих' : (ready ? 'Готовы: ' + ready + ' из ' + Math.min(3, guests.length) : 'Можно начинать сразу — друзья попадут в матч с экрана итогов'));
+    b.disabled = !guests.length;
+    hint.textContent = !guests.length ? 'Друзья вышли из комнаты' : (ready ? 'Готовы: ' + ready + ' из ' + Math.min(3, guests.length) : 'Можно начинать сразу — друзья попадут в матч с экрана итогов');
   } else {
     const hp = net.people.get(net.hostLabel), mine = !!(net.mine && net.mine.rd === net.mid);
     b.textContent = mine ? 'Готов ✓' : 'Готов к реваншу';
@@ -8504,9 +8545,9 @@ function renderLobby(){
     $('olBotsOpt').hidden = settings.olMode !== 1;
     $('olb1').setAttribute('aria-checked', String(settings.olBots)); $('olb0').setAttribute('aria-checked', String(!settings.olBots));
     const duel = settings.olMode === 1;
-    const go = $('olGo'); go.hidden = !net.host; go.disabled = !net.host || !guests.length || !net.connected || net.on || (duel && guests.length !== 1);
+    const go = $('olGo'); go.hidden = !net.host; go.disabled = !net.host || !guests.length || !net.connected || net.on;
     if (!net.connected) msg = 'Подключаемся к комнате…';
-    else if (net.host && duel && guests.length > 1) msg = 'Дуэль — только для двоих. Для отряда выбери «Вместе против ботов».';
+    else if (net.host && duel && guests.length > 1 && !msg) msg = 'Все против всех: побеждает тот, кто последним из вас останется на острове.';
     else if (net.host && guests.length > 3) msg = 'В отряде максимум четверо: в матч пойдут первые трое друзей.';
     else if (!net.host && hostP && hostP.st === 'play' && hostP.m === net.skipMid) msg = 'Друзья сейчас в матче — подожди, пока они вернутся в комнату.';
     else if (!net.host && hostP) msg = msg || 'Матч начнёт ' + (cleanName(hostP.n) || 'хозяин комнаты') + '.';
