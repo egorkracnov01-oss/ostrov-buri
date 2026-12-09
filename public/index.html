@@ -60,6 +60,19 @@ kbd{font:12px/1 var(--display);background:var(--panel-soft);border:1px solid var
 #dirs{position:absolute;left:50%;top:50%;width:0;height:0}
 .dir{position:absolute;left:-90px;top:-90px;width:180px;height:180px;border-radius:50%;border-top:6px solid rgba(255,70,90,.9);border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:6px solid transparent;transition:opacity 1.1s linear}
 #nums{position:absolute;inset:0;overflow:hidden}
+/* squad markers over the world, and the wheel of markers and phrases */
+#marks{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.mk{position:absolute;left:0;top:0;display:flex;align-items:center;gap:5px;padding:3px 9px 3px 3px;background:rgba(10,16,30,.74);border:1px solid var(--c);border-radius:999px;font:12px/1.1 var(--body);color:#fff;white-space:nowrap;will-change:transform}
+.mk b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--c);color:#0b1322;font:13px/1 var(--display)}
+.mk i{font-style:normal;color:#c9d3e0}
+.mk.edge{opacity:.85;padding-right:3px}
+.mk.edge span{display:none}
+#wheel{position:absolute;left:50%;top:50%;width:310px;height:310px;margin:-155px 0 0 -155px;border-radius:50%;background:radial-gradient(circle,rgba(10,16,30,0) 0 25%,rgba(10,16,30,.74) 26% 100%);pointer-events:none}
+#wheel .wo{position:absolute;left:50%;top:50%;width:100px;margin:-26px 0 0 -50px;display:grid;justify-items:center;gap:4px;text-align:center;font:13px/1.15 var(--body);color:#dfe6f0;transform:translate(var(--x),var(--y))}
+#wheel .wo b{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.1);border:2px solid var(--c);color:#fff;font:16px/1 var(--display)}
+#wheel .wo.on{color:#fff;font-weight:700}
+#wheel .wo.on b{background:var(--c);color:#0b1322;transform:scale(1.15)}
+#wheel .wc{position:absolute;left:50%;top:50%;width:118px;transform:translate(-50%,-50%);font:12px/1.25 var(--body);color:#c9d3e0;text-align:center}
 .num{position:absolute;left:0;top:0;font:22px/1 var(--display);color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.55);white-space:nowrap;will-change:transform,opacity}
 .num.sh{color:#9fd8ff}
 .num.head{color:var(--sun);font-size:28px}
@@ -501,6 +514,8 @@ body.touch .keys{display:none}
   <div id="hit"><i></i><i></i><i></i><i></i></div>
   <div id="dirs"></div>
   <div id="nums"></div>
+  <div id="marks"></div>
+  <div id="wheel" hidden></div>
   <div id="top"><div id="stormBox"><span class="dot"></span><span id="stormTxt"></span></div><div id="buff" hidden></div><div id="todBox"></div><div id="evBox" hidden></div><div id="fpsBox" hidden></div>
     <div id="tutBox" hidden>
       <p class="te" id="tutStep">Обучение</p>
@@ -724,7 +739,7 @@ body.touch .keys{display:none}
       <div><kbd>Z X C</kbd><span>стена, пол, рампа</span></div>
       <div><kbd>M</kbd><span>карта острова</span></div>
       <div><kbd>F</kbd><span>фонарик (ночью)</span></div>
-      <div><kbd>T</kbd><span>напарнику: «сюда» / «за мной»</span></div>
+      <div><kbd>T</kbd><span>метка для отряда, держи — колесо фраз</span></div>
       <div><kbd>Esc</kbd><span>пауза</span></div>
     </div>
   </div>
@@ -5052,18 +5067,151 @@ function reviveTarget(p){
   for (const c of CHARS){ if (c === p || !c.alive || c.mode !== 'down' || c.isDecoy || c.team !== p.team) continue; const d = p.pos.distanceTo(c.pos); if (d < bd){ bd = d; best = c; } }
   return best;
 }
-// T / "Сюда": send the companion to the spot under the crosshair; again to call it back
-function duoCommand(){
-  if (!settings.duo || !mate || !(mate.alive || netFriends().some(c => c.alive)) || !player || !player.alive || game.mode !== 'br') return;
-  if (duoPing.on){ duoPing.on = false; pingMark.visible = false; mate.goal = null; feed(`<b class="me">${esc(player.name)}</b>: за мной!` + (mate.isRemote ? '' : ` · <b class="mt">${esc(mate.name)}</b>: иду к тебе`), true); sTone(880, 660, 0.12, 0.1, 'triangle', { prio: true }); if (mate.isRemote) netEv('pg', [0]); return; }
+/* ---- squad markers and phrases ----
+   T (tap): a smart marker where you look — an enemy, loot, or just "сюда"; wounded, it asks for healing.
+   Hold T: a wheel of six markers and phrases; move the mouse (or the finger) and let go.
+   The whole team sees each marker in the world, over the HUD with its distance and on the map, and hears it;
+   a bot companion also acts on it. */
+const MK = {
+  go:     { name: 'Сюда',          say: 'сюда!',          icon: '▼', col: '#4fb4ff', hex: 0x4fb4ff, life: 30, at: 'aim',  tone: [660, 990] },
+  enemy:  { name: 'Враг тут',      say: 'враг тут!',      icon: '!', col: '#ff5468', hex: 0xff5468, life: 9,  at: 'aim',  tone: [880, 1320] },
+  loot:   { name: 'Лут',           say: 'тут лут',        icon: '★', col: '#ffc83d', hex: 0xffc83d, life: 30, at: 'aim',  tone: [990, 1480] },
+  help:   { name: 'Нужно лечение', say: 'нужно лечение!', icon: '+', col: '#5ee06a', hex: 0x5ee06a, life: 15, at: 'self', tone: [520, 780] },
+  back:   { name: 'Отступаем',     say: 'отступаем!',     icon: '«', col: '#c68bff', hex: 0xc68bff, life: 8,  at: 'self', tone: [740, 494] },
+  follow: { name: 'За мной',       say: 'за мной!',       icon: '»', col: '#9fd8ff', hex: 0x9fd8ff, life: 8,  at: 'self', tone: [880, 660] },
+};
+const WHEEL = ['go', 'enemy', 'loot', 'help', 'back', 'follow'];   // clockwise from the top
+const marks = [];
+// a light pillar over each placed marker, from a small pool
+const mkBeams = Array.from({ length: 8 }, () => {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 22, 8, 1, true), mat); beam.position.y = 11;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 1.05, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+  ring.rotation.x = -PI / 2; ring.position.y = 0.08;
+  g.add(beam, ring); g.visible = false; scene.add(g);
+  return { g, mat, ring, used: false };
+});
+// markers are for a team: a bot companion, a friend, or a squad
+function mkTeamOn(){ return settings.duo && game.mode === 'br' && !!player && !(net.on && net.duel) && (!!(mate && mate.alive) || netFriends().some(c => c.alive)); }
+function mkWho(c){ return `<b class="${nameCls(c)}">${esc(c.name)}</b>`; }
+function addMark(kind, who, x, y, z, label, follow){
+  const K = MK[kind];
+  removeMarks(m => m.who === who && (m.kind === kind || (kind === 'follow' && m.kind === 'go')));   // one of a kind per person; "за мной" calls off "сюда"
+  while (marks.length >= 12) dropMark(marks[0]);
+  const el = document.createElement('div'); el.className = 'mk'; el.style.setProperty('--c', K.col);
+  el.innerHTML = `<b>${K.icon}</b><span>${esc(K.name)}${label ? ' · ' + esc(label) : ''} <i></i></span>`;
+  $('marks').appendChild(el);
+  let beam = null;
+  if (K.at === 'aim' && !follow){ beam = mkBeams.find(b => !b.used); if (beam){ beam.used = true; beam.mat.color.setHex(K.hex); beam.ring.material.color.setHex(K.hex); beam.g.position.set(x, y, z); beam.g.visible = true; } }
+  marks.push({ kind, who, x, y, z, follow: follow || null, until: game.time + K.life, el, dist: el.querySelector('i'), beam, txt: '' });
+  // the word in the feed, a tone, and for the urgent ones a line in the middle of the screen
+  feed(`${mkWho(who)}: <span style="color:${K.col}">${esc(K.say)}</span>${label ? ' <span class="w">· ' + esc(label) + '</span>' : ''}`, true);
+  sTone(K.tone[0], K.tone[1], 0.12, 0.11, 'triangle', { prio: true });
+  if (who !== player && (kind === 'help' || kind === 'back' || kind === 'enemy')) centerMsg('', who.name + ': ' + K.say, 1.8);
+}
+function dropMark(m){ m.el.remove(); if (m.beam){ m.beam.used = false; m.beam.g.visible = false; } const i = marks.indexOf(m); if (i >= 0) marks.splice(i, 1); }
+function removeMarks(pred){ for (const m of marks.slice()) if (pred(m)) dropMark(m); }
+function clearMarks(){ removeMarks(() => true); }
+// every frame while playing: expire, glide labels over the world (pinned to the screen edge when off it), pulse the pillars
+function updateMarks(){
+  if (!marks.length) return;
+  const w = window.innerWidth, h = window.innerHeight, from = player && player.alive ? player.pos : camera.position;
+  for (const m of marks.slice()){
+    if (game.time > m.until || (m.follow && !m.follow.alive) || !m.who.alive && m.kind !== 'enemy' && m.kind !== 'loot' && m.kind !== 'go'){ dropMark(m); continue; }
+    if (m.follow){ m.x = m.follow.pos.x; m.y = m.follow.pos.y; m.z = m.follow.pos.z; }
+    _pv.set(m.x, m.y + (m.follow ? 2.6 : 2.2), m.z).project(camera);
+    let sx = (_pv.x * 0.5 + 0.5) * w, sy = (-_pv.y * 0.5 + 0.5) * h, edge = false;
+    if (_pv.z > 1){ sx = w - sx; sy = h - 24; edge = true; }   // behind us: show it at the bottom, on the side it is
+    if (sx < 30 || sx > w - 30 || sy < 30 || sy > h - 24){ sx = clamp(sx, 30, w - 30); sy = clamp(sy, 30, h - 24); edge = true; }
+    m.el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-100%)`;
+    if (m.el.classList.contains('edge') !== edge) m.el.classList.toggle('edge', edge);
+    const d = Math.round(Math.hypot(m.x - from.x, m.z - from.z)), txt = d > 3 ? d + ' м' : '';
+    if (txt !== m.txt){ m.txt = txt; m.dist.textContent = txt; }
+    if (m.beam){ const k = 0.28 + Math.sin(wall * 4 + m.x) * 0.08; m.beam.mat.opacity = k; m.beam.ring.scale.setScalar(1 + Math.sin(wall * 5) * 0.12); }
+  }
+}
+// what is under the crosshair: a person, a pickup or a crate nearby, and the spot itself
+function mkAim(){
   const o = camShotOrigin(), h = traceShot(o.x, o.y, o.z, camDir.x, camDir.y, camDir.z, 220, player);
   const t = Math.min(h.t, 220); let x = o.x + camDir.x * t, z = o.z + camDir.z * t;
   const rr = Math.hypot(x, z), lim = edgeR(x, z) - 5; if (rr > lim){ x *= lim / rr; z *= lim / rr; }   // keep the spot on land
-  duoPing.on = true; duoPing.x = x; duoPing.z = z; duoPing.y = Math.max(terrainH(x, z), o.y + camDir.y * t - 0.2); duoPing.until = game.time + 30;
-  pingMark.position.set(x, duoPing.y, z); pingMark.visible = true;
-  feed(`<b class="me">${esc(player.name)}</b>: сюда!` + (mate.isRemote ? '' : ` · <b class="mt">${esc(mate.name)}</b>: понял, иду`), true);
-  sTone(660, 990, 0.12, 0.12, 'triangle', { prio: true });
-  if (mate.isRemote) netEv('pg', [1, r2(x), r2(duoPing.y), r2(z)]);
+  const y = Math.max(terrainH(x, z), o.y + camDir.y * t - 0.2), ch = h.ch;
+  let pk = null, cr = null, bd = 2.6;
+  for (const q of pickups){ if (!q.alive) continue; const d = Math.hypot(q.pos.x - x, q.pos.y - y, q.pos.z - z); if (d < bd){ bd = d; pk = q; } }
+  if (!pk) for (const c of crates){ if (c.opened) continue; const d = Math.hypot(c.x - x, c.y - y, c.z - z); if (d < 2.4){ cr = c; break; } }
+  return { x, y, z, ch, pk, cr };
+}
+const CRATE_NAMES = { box: 'ящик', drop: 'сброс', gold: 'золотой ящик', treasure: 'сокровище' };
+function markSmart(){
+  if (!mkTeamOn() || !player.alive) return;
+  if (player.mode === 'down') return markSend('help');   // lying wounded, the one thing worth saying
+  const A = mkAim();
+  if (A.ch && A.ch !== player && !ally(A.ch, player)) return markPlace('enemy', A.ch.pos.x, A.ch.pos.y, A.ch.pos.z, '', A.ch);
+  if (A.pk) return markPlace('loot', A.pk.pos.x, A.pk.pos.y, A.pk.pos.z, itemLabel(A.pk.item));
+  if (A.cr) return markPlace('loot', A.cr.x, A.cr.y + 0.5, A.cr.z, CRATE_NAMES[A.cr.tier] || 'ящик');
+  const mine = marks.find(m => m.who === player && m.kind === 'go');
+  if (mine && dxz(mine.x, mine.z, A.x, A.z) < 6) return markSend('follow');   // tapping your own "сюда" again calls everyone back
+  markPlace('go', A.x, A.y, A.z, '');
+}
+function markSend(kind){
+  if (!mkTeamOn() || !player.alive) return;
+  if (MK[kind].at === 'self') return markPlace(kind, player.pos.x, player.pos.y, player.pos.z, '', player);
+  const A = mkAim();
+  if (kind === 'enemy' && A.ch && A.ch !== player && !ally(A.ch, player)) return markPlace('enemy', A.ch.pos.x, A.ch.pos.y, A.ch.pos.z, '', A.ch);
+  if (kind === 'loot' && A.pk) return markPlace('loot', A.pk.pos.x, A.pk.pos.y, A.pk.pos.z, itemLabel(A.pk.item));
+  if (kind === 'loot' && A.cr) return markPlace('loot', A.cr.x, A.cr.y + 0.5, A.cr.z, CRATE_NAMES[A.cr.tier] || 'ящик');
+  markPlace(kind, A.x, A.y, A.z, '');
+}
+function markPlace(kind, x, y, z, label, follow){
+  addMark(kind, player, x, y, z, label, follow);
+  netEv('mk', [kind, r2(x), r2(y), r2(z), String(label || '').slice(0, 40), follow ? cid(follow) : null]);
+  mateHears(kind, x, y, z);
+}
+// a bot companion acts on the marker and answers in the feed
+function mateHears(kind, x, y, z){
+  const m = mate; if (!m || m.isRemote || !m.alive) return;
+  let say = '';
+  if (kind === 'go' || kind === 'enemy'){ duoPing.on = true; duoPing.x = x; duoPing.y = y; duoPing.z = z; duoPing.until = game.time + (kind === 'enemy' ? 15 : 30); say = kind === 'enemy' ? 'вижу, иду на помощь' : 'понял, иду'; }
+  else if (kind === 'loot') say = 'вижу';
+  else { duoPing.on = false; m.goal = null; if (kind === 'help') m.shareT = Math.min(m.shareT || 0, game.time); say = kind === 'help' ? 'бегу к тебе' : 'иду за тобой'; }
+  feed(`${mkWho(m)}: ${esc(say)}`, true);
+}
+const duoCommand = markSmart;   // the old name, kept for the debug hooks
+
+// the wheel: hold T (or the touch button), move, let go
+const wheel = { down: false, open: false, timer: 0, vx: 0, vy: 0, sel: -1, src: '', pid: null, ox: 0, oy: 0, built: false };
+function wheelDown(src, pid, x, y){
+  if (!mkTeamOn() || !player || !player.alive || wheel.down) return;
+  Object.assign(wheel, { down: true, open: false, vx: 0, vy: 0, sel: -1, src, pid: pid == null ? null : pid, ox: x || 0, oy: y || 0 });
+  clearTimeout(wheel.timer); wheel.timer = setTimeout(wheelOpen, src === 'touch' ? 320 : 220);
+}
+function wheelOpen(){
+  if (!wheel.down) return;
+  wheel.open = true;
+  if (!wheel.built){
+    wheel.built = true;
+    $('wheel').innerHTML = WHEEL.map((k, i) => { const a = -PI / 2 + i * TAU / 6, K = MK[k]; return `<div class="wo" data-i="${i}" style="--c:${K.col};--x:${(Math.cos(a) * 108).toFixed(0)}px;--y:${(Math.sin(a) * 108).toFixed(0)}px"><b>${K.icon}</b>${esc(K.name)}</div>`; }).join('') + '<div class="wc"></div>';
+  }
+  renderWheel(); $('wheel').hidden = false;
+}
+function renderWheel(){
+  $('wheel').querySelectorAll('.wo').forEach((el, i) => el.classList.toggle('on', i === wheel.sel));
+  $('wheel').querySelector('.wc').textContent = wheel.sel >= 0 ? MK[WHEEL[wheel.sel]].name : (wheel.src === 'touch' ? 'Веди пальцем к фразе' : 'Веди мышью к фразе и отпусти T');
+}
+function wheelPoint(vx, vy){
+  const l = Math.hypot(vx, vy), cap = 120; if (l > cap){ vx *= cap / l; vy *= cap / l; }
+  wheel.vx = vx; wheel.vy = vy;
+  const sel = l > 26 ? ((Math.round((Math.atan2(vy, vx) + PI / 2) / (TAU / 6)) % 6) + 6) % 6 : -1;
+  if (sel !== wheel.sel){ wheel.sel = sel; if (wheel.open) renderWheel(); }
+}
+function wheelUp(cancel){
+  if (!wheel.down) return;
+  clearTimeout(wheel.timer);
+  const was = wheel.open, sel = wheel.sel;
+  wheel.down = false; wheel.open = false; $('wheel').hidden = true;
+  if (cancel || !player || !player.alive) return;
+  if (!was) markSmart(); else if (sel >= 0) markSend(WHEEL[sel]);
 }
 function duoTick(dt){
   if (!settings.duo || game.mode !== 'br') return;
@@ -5512,9 +5660,14 @@ function drawMap(ctx, W, cx, cz, range, names){
   }
   ctx.fillStyle = '#eef2f8'; ctx.strokeStyle = 'rgba(20,24,32,0.9)'; ctx.lineWidth = 1.2 / s;
   for (const v of vehicles){ if (!v.alive || v.driver) continue; ctx.fillRect(v.pos.x - 3.5 / s, v.pos.z - 2.5 / s, 7 / s, 5 / s); ctx.strokeRect(v.pos.x - 3.5 / s, v.pos.z - 2.5 / s, 7 / s, 5 / s); }
-  // companion (blue dot) and the "сюда" ping
-  if (mate && mate.alive && mate.mode !== 'bus'){ ctx.fillStyle = mate.mode === 'down' ? '#ff5468' : '#4fb4ff'; ctx.strokeStyle = '#0b1322'; ctx.lineWidth = 1.5 / s; ctx.beginPath(); ctx.arc(mate.pos.x, mate.pos.z, 4.5 / s, 0, TAU); ctx.fill(); ctx.stroke(); }
-  if (duoPing.on){ ctx.strokeStyle = '#4fb4ff'; ctx.lineWidth = 2 / s; ctx.beginPath(); ctx.arc(duoPing.x, duoPing.z, 6 / s, 0, TAU); ctx.stroke(); }
+  // teammates (blue dots, red when wounded) and the team's markers
+  const team = net.on && !net.duel ? netFriends() : (mate ? [mate] : []);
+  for (const c of team){ if (!c.alive || c.mode === 'bus') continue; ctx.fillStyle = c.mode === 'down' ? '#ff5468' : '#4fb4ff'; ctx.strokeStyle = '#0b1322'; ctx.lineWidth = 1.5 / s; ctx.beginPath(); ctx.arc(c.pos.x, c.pos.z, 4.5 / s, 0, TAU); ctx.fill(); ctx.stroke(); }
+  for (const m of marks){
+    const r = (6 + Math.sin(wall * 5) * 1.5) / s;
+    ctx.strokeStyle = MK[m.kind].col; ctx.lineWidth = 2.2 / s; ctx.beginPath(); ctx.arc(m.x, m.z, r, 0, TAU); ctx.stroke();
+    ctx.fillStyle = MK[m.kind].col; ctx.beginPath(); ctx.arc(m.x, m.z, 2 / s, 0, TAU); ctx.fill();
+  }
   // our sensors: their range and every opponent they currently see
   for (const S of gadgets.sensors){
     if (!player || !(S.owner === player || (S.owner && ally(S.owner, player)))) continue;
@@ -5611,6 +5764,7 @@ function updateHUD(dt){
   if (hitT > 0){ hitT -= dt; if (hitT <= 0) H.hit.style.opacity = '0'; }
   if (vigA > 0){ vigA = Math.max(0, vigA - dt * 1.2); H.vig.style.opacity = vigA.toFixed(2); }
   updateNums(dt);
+  updateMarks();
   game.frame++;
   if (game.frame % 2 === 0) drawMap(miniCtx, H.mini.width, p.mode === 'bus' ? bus.pos.x : p.pos.x, p.mode === 'bus' ? bus.pos.z : p.pos.z, p.mode === 'bus' ? 420 : 210, false);
   if (mapOpen) drawMap(bigCtx, H.bigmap.width, 0, 0, MAPW, true);
@@ -5660,6 +5814,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (game.state !== 'play' || game.paused) return;
   if (!locked) lockPointer();
   initAudio();
+  if (wheel.open){ wheelUp(e.button !== 0); return; }   // a click picks the phrase, the right button cancels
   if (e.button === 0) mouseL = true;
   if (e.button === 2) mouseR = true;
 });
@@ -5667,6 +5822,7 @@ window.addEventListener('mouseup', (e) => { if (e.button === 0) mouseL = false; 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('mousemove', (e) => {
   if (game.state !== 'play' || game.paused || !player || !player.alive) return;
+  if (wheel.open && wheel.src === 'key'){ wheelPoint(wheel.vx + (e.movementX || 0), wheel.vy + (e.movementY || 0)); return; }   // the wheel takes the mouse, the camera stays
   if (!locked && !e.buttons) return;
   const k = 0.0022 * settings.sens * (player.aiming ? (camera.fov < 35 ? 0.35 : 0.65) : 1) * assist.slow;
   player.yaw -= (e.movementX || 0) * k;
@@ -5686,7 +5842,7 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat){ keys[e.code] = true; return; }
   keys[e.code] = true;
   const p = player;
-  if (e.code === 'KeyT'){ duoCommand(); return; }
+  if (e.code === 'KeyT'){ wheelDown('key'); return; }   // tap: a smart marker; hold: the wheel of phrases
   if (p.mode === 'down' && e.code !== 'KeyM') return;
   if (e.code === 'Space') jumpPressed = true;
   else if (/^Digit[1-6]$/.test(e.code)){ buildMode = false; setSlot(p, +e.code.slice(5) - 1); }
@@ -5699,8 +5855,8 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyG') actDrop(p);
   else if (e.code === 'KeyM') actMap();
 });
-window.addEventListener('keyup', (e) => { keys[e.code] = false; });
-window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseL = mouseR = false; resetTouch(); });
+window.addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyT' && wheel.src === 'key') wheelUp(false); });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseL = mouseR = false; resetTouch(); wheelUp(true); });
 // shared by keyboard and touch buttons
 function noBuildMsg(){ centerMsg('', 'В этом матче стройки нет — прячься за баррикадами и камнями', 1.6); }
 function actBuild(p){ if (noBuild()){ buildMode = false; noBuildMsg(); return; } buildMode = !buildMode && p.mode === 'walk'; if (buildMode){ p.reloadT = 0; p.useT = 0; mouseR = false; } uiBlip(buildMode); }
@@ -5770,7 +5926,7 @@ function tcPress(kind, e, el){
   else if (kind === 'build') actBuild(p);
   else if (kind === 'wall' || kind === 'floor' || kind === 'ramp') actPiece(p, kind);
   else if (kind === 'light') actFlash(p);
-  else if (kind === 'ping') duoCommand();
+  else if (kind === 'ping') wheelDown('touch', e.pointerId, e.clientX, e.clientY);   // tap: a smart marker; hold and slide: the wheel
   else if (kind === 'pause'){ el.classList.remove('down'); pauseGame(true); }
 }
 tui.addEventListener('pointerdown', (e) => {
@@ -5795,6 +5951,7 @@ tui.addEventListener('pointermove', (e) => {
     tcKnob.style.transform = `translate(${(dx * k).toFixed(1)}px,${(dy * k).toFixed(1)}px)`;
     return;
   }
+  if (wheel.down && wheel.pid === id){ wheelPoint(e.clientX - wheel.ox, e.clientY - wheel.oy); return; }   // the finger on the marker button steers the wheel
   const L = TC.look.get(id); if (!L) return;
   const dx = e.clientX - L.x, dy = e.clientY - L.y;
   // buttons other than fire only start turning the camera once the finger clearly slides off them
@@ -5803,6 +5960,7 @@ tui.addEventListener('pointermove', (e) => {
 });
 function tcEnd(e){
   const id = e.pointerId;
+  if (wheel.down && wheel.pid === id) wheelUp(e.type === 'pointercancel');
   if (TC.stick && TC.stick.id === id){ TC.stick = null; TC.mv.x = TC.mv.y = 0; tcStick.classList.remove('act'); tcStick.style.left = tcStick.style.top = ''; tcKnob.style.transform = ''; }
   if (TC.fire === id){ TC.fire = null; mouseL = false; }
   if (TC.jump === id){ TC.jump = null; keys.Space = false; }
@@ -5907,8 +6065,8 @@ function updateTouchUI(){
   setHidden($('tcPieces'), 'tcp', !(walk && buildMode));
   setHidden($('tcLight'), 'tcl', skyNow.night < 0.35);
   setHidden($('tcJump'), 'tcj', p.mode === 'sky' || p.mode === 'glide' || p.mode === 'down');
-  setHidden($('tcPing'), 'tcpg', !(settings.duo && mate && mate.alive && game.mode === 'br' && (walk || p.mode === 'drive')));
-  setT($('tcPing'), 'tcpgt', duoPing.on ? 'За мной' : 'Сюда');
+  setHidden($('tcPing'), 'tcpg', !(mkTeamOn() && (walk || p.mode === 'drive' || p.mode === 'down')));
+  setT($('tcPing'), 'tcpgt', 'Метка');
   setHidden($('tcTurn'), 'tct', window.innerWidth >= window.innerHeight);
   setT($('tcJump'), 'tcjt', p.mode === 'bus' ? 'Прыгнуть' : (p.mode === 'drive' ? 'Тормоз' : 'Прыжок'));
   setT($('tcMats'), 'tcm', String(Math.floor(p.mats)));
@@ -5925,7 +6083,7 @@ const game = { mode: 'br', state: 'menu', time: 0, paused: false, ended: false, 
 function clearMatch(){
   for (const ch of CHARS){ scene.remove(ch.m.root); for (const k in ch.m.M) ch.m.M[k].dispose(); }
   clearGadgets();
-  CHARS = []; bots = []; player = null; mate = null; game.spectate = null; duoPing.on = false; pingMark.visible = false;
+  CHARS = []; bots = []; player = null; mate = null; game.spectate = null; duoPing.on = false; pingMark.visible = false; clearMarks(); wheelUp(true);
   document.body.classList.remove('duo', 'nobuild'); clearCover();
   if (game.replay){ game.replay = null; $('replayUI').hidden = true; }
   recReset(); game.deathInfo = null; $('recapPanel').hidden = true;
@@ -6001,7 +6159,7 @@ function pauseGame(on){
   else if (training.on){ $('pEyebrow').textContent = 'Полигон · пауза'; $('pTitle').textContent = 'Настройки полигона'; $('pLead').textContent = 'Включи спарринг-бота или испытание на меткость, затем нажми «Продолжить».'; renderTrainOpts(); }
   else if (net.on){ $('pEyebrow').textContent = net.duel ? 'Дуэль с другом' : 'Дуэт с другом'; $('pTitle').textContent = 'Матч идёт'; $('pLead').textContent = 'Онлайн-матч не останавливается: ' + (net.duel ? 'соперник' : 'друг') + ' и боты продолжают играть.' + (net.host ? ' Ты хозяин комнаты — если выйдешь в меню, матч закончится и для друга.' : ''); }
   else { $('pEyebrow').textContent = 'Пауза'; $('pTitle').textContent = 'Буря подождёт'; $('pLead').textContent = touchMode ? 'Матч стоит на месте. Нажми «Продолжить», чтобы вернуться в бой.' : 'Матч стоит на месте. Кликни «Продолжить», и мышь снова будет управлять камерой.'; }
-  mouseL = mouseR = false; for (const k in keys) keys[k] = false; resetTouch();
+  mouseL = mouseR = false; for (const k in keys) keys[k] = false; resetTouch(); wheelUp(true);
   const showQ = on && game.mode === 'br' && !tut.on && daily.quests.length > 0;
   $('pQuests').hidden = !showQ; if (showQ) $('pQuestList').innerHTML = questRowsHTML(false, false);
   if (on){ if (document.pointerLockElement) document.exitPointerLock(); }
@@ -7742,15 +7900,11 @@ function netHandle(type, a, from){
       if (player && player.alive && Math.hypot(s.x - player.pos.x, s.z - player.pos.z) < 6) sTone(1800, 2600, 0.25, 0.08, 'square', { lp: 4000, prio: true });
       break;
     }
-    case 'pg': {
-      if (!sender || sender.foe) break;
-      const nm = esc(sender.name);
-      if (a[0]){
-        duoPing.on = true; duoPing.x = netNum(a[1]); duoPing.y = netNum(a[2]); duoPing.z = netNum(a[3]); duoPing.until = game.time + 30;
-        pingMark.position.set(duoPing.x, duoPing.y, duoPing.z); pingMark.visible = true;
-        feed(`<b class="mt">${nm}</b>: сюда!`, true); centerMsg('', sender.name + ' отметил место — смотри на метку', 2);
-        sTone(660, 990, 0.12, 0.12, 'triangle', { prio: true });
-      } else { duoPing.on = false; pingMark.visible = false; feed(`<b class="mt">${nm}</b>: за мной!`, true); sTone(880, 660, 0.12, 0.1, 'triangle', { prio: true }); }
+    // a teammate's marker or phrase
+    case 'mk': {
+      if (!sender || sender.foe || !netOwn(MK, a[0]) || !player) break;
+      const fol = a[5] == null ? null : netChar(a[5]);
+      addMark(a[0], sender, netNum(a[1]), netNum(a[2]), netNum(a[3]), String(a[4] || '').slice(0, 40), fol && fol.alive ? fol : null);
       break;
     }
   }
