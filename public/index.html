@@ -120,6 +120,7 @@ body.touch #tutBox{width:min(360px,46vw);padding:7px 10px 8px;gap:3px}
 body.touch #tutBox .tn{font-size:16px}
 body.touch #tutBox .td{font-size:11px}
 #buff{background:var(--panel);border:1px solid var(--sun);color:var(--sun);padding:5px 10px;font:12px/1 var(--display);letter-spacing:.04em}
+#tokBox{background:rgba(70,52,8,.85);border:1px solid #ffc83d;color:#ffe08a;padding:5px 10px;font:12px/1 var(--display);letter-spacing:.03em;white-space:nowrap}
 
 #corner{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));right:calc(14px + env(safe-area-inset-right,0px));display:grid;gap:6px;justify-items:end}
 #mini{width:184px;height:184px;border:2px solid var(--line);background:#2b78bd;display:block}
@@ -547,7 +548,7 @@ body.touch .keys{display:none}
   <div id="nums"></div>
   <div id="marks"></div>
   <div id="wheel" hidden></div>
-  <div id="top"><div id="stormBox"><span class="dot"></span><span id="stormTxt"></span></div><div id="buff" hidden></div><div id="todBox"></div><div id="evBox" hidden></div><div id="fpsBox" hidden></div>
+  <div id="top"><div id="stormBox"><span class="dot"></span><span id="stormTxt"></span></div><div id="buff" hidden></div><div id="tokBox" hidden></div><div id="todBox"></div><div id="evBox" hidden></div><div id="fpsBox" hidden></div>
     <div id="tutBox" hidden>
       <p class="te" id="tutStep">Обучение</p>
       <p class="tn" id="tutTitle"></p>
@@ -2185,7 +2186,7 @@ function spawnCover(){
   while (made < 70 && tries++ < 900){
     const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * 215, x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (Math.hypot(x, z) > edgeR(x, z) - 18 || insideHouse(x, z, 4) || inOpenZone(x, z)) continue;
-    if (trees.some(t => t.alive && dxz(t.x, t.z, x, z) < 4) || rocks.some(k => k.alive && dxz(k.x, k.z, x, z) < 4)) continue;
+    if (trees.some(t => t.alive && dxz(t.x, t.z, x, z) < 4) || rocks.some(k => k.alive && dxz(k.x, k.z, x, z) < 4) || TOWERS.some(t => dxz(t.x, t.z, x, z) < 7)) continue;
     if (cover.cols.some(c => dxz((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2, x, z) < 12)) continue;
     const h0 = terrainH(x, z), alongX = Math.random() < 0.5;
     // keep to fairly flat ground so the block sits on it
@@ -3380,6 +3381,7 @@ function kill(v, k, wname){
     const kk = k && k !== player && !ally(k, player) ? k : null;
     game.deathInfo = { k: kk, w: wname, t: game.time, dist: kk ? Math.round(kk.pos.distanceTo(player.pos)) : 0, kHp: kk ? Math.max(0, Math.round(kk.hp)) : 0, kSh: kk ? Math.max(0, Math.round(kk.sh)) : 0 };
   }
+  tokenFall(v);   // a token to bring them back, while someone of their team is still on their feet
   // the wounded can't hold on alone: once nobody of the team is left standing, the whole team is out
   if (v.team != null && !CHARS.some(o => o !== v && o.alive && !o.isDecoy && o.team === v.team && o.mode !== 'down'))
     for (const c of CHARS) if (c !== v && c.alive && c.team === v.team && c.mode === 'down') kill(c, k, wname);
@@ -3399,7 +3401,7 @@ function afterElimination(v, k){
     else if (v === player){
       game.spectate = standing[0] || mate; game.deathPos.copy(player.pos); buildMode = false; showGhost(null); showArc(null); player.grap = null; stinger(false);
       const D = game.deathInfo, squad = standing.length > 1;
-      const after = () => { centerMsg(squad ? 'Отряд ещё в бою' : 'Напарник ещё в бою', squad ? 'Болей за друзей — победа засчитается всем' : 'Болей за него — победа засчитается обоим', 3); showRecapPanel(); };
+      const after = () => { if (player.alive) return; centerMsg(squad ? 'Отряд ещё в бою' : 'Напарник ещё в бою', squad ? 'Болей за друзей — победа засчитается всем' : 'Болей за него — победа засчитается обоим', 3); showRecapPanel(); };
       setTimeout(() => { if (game.state === 'play' && !game.ended && (!D || !D.k || !startReplay(D.k, D.w, after))) after(); }, 900);
       centerMsg('Тебя устранили', D && D.k ? 'Это был ' + D.k.name : '', 1.2);
     } else {
@@ -4906,7 +4908,7 @@ function botAct(b, dt){
       else { const nt = navGo(b, b.goal.x, b.goal.z); const nx = nt.x - b.pos.x, nz = nt.z - b.pos.z, nl = Math.hypot(nx, nz) || 1; wx = nx / nl; wz = nz / nl; }
       if (b.goalType === 'roam') spd = RUN * 0.8;
       else if (b.goalType === 'invest') spd = RUN * 0.85;
-      else if (b.goalType === 'follow' || b.goalType === 'revive' || b.goalType === 'ping') spd = RUN * (b.isMate ? 1.08 : 1);
+      else if (b.goalType === 'follow' || b.goalType === 'revive' || b.goalType === 'ping' || b.goalType === 'token') spd = RUN * (b.isMate ? 1.08 : 1);
     }
     if (b.lookT > 0){ b.lookT -= dt; b.yaw = lerpAngle(b.yaw, Math.atan2(-(b.lookX - b.pos.x), -(b.lookZ - b.pos.z)), dt * 8); }
     else if (wx || wz) b.yaw = lerpAngle(b.yaw, Math.atan2(-wx, -wz), dt * 6);
@@ -4963,6 +4965,10 @@ function updateBot(b, dt){
   if (b.isMate && mateSpecial(b, dt)) return;
   if (b.mode === 'down'){ downedBot(b, dt); return; }
   if (b.revive){ if (reviveTick(b, dt)) return; }
+  if (b.call && b.mode === 'walk'){   // calling the airship at a tower: stand still, but keep an eye out (a close enemy calls it off)
+    b.thinkT -= dt; if (b.thinkT <= 0){ b.thinkT = 0.3; botThink(b); }
+    const k = 1 - Math.exp(-10 * dt); b.vel.x -= b.vel.x * k; b.vel.z -= b.vel.z * k; b.aiming = false; return;
+  }
   if (b.mode === 'bus'){ if (bus.time >= b.dropT || bus.done) exitBus(b); else b.pos.copy(bus.pos); return; }
   if (b.mode === 'sky' || b.mode === 'glide'){
     const dx = b.landX - b.pos.x, dz = b.landZ - b.pos.z, d = Math.hypot(dx, dz);
@@ -5055,7 +5061,8 @@ function pairThink(b){
   if (!b.target && pt.mode === 'walk' && b.goalType !== 'zone' && dxz(b.pos.x, b.pos.z, pt.pos.x, pt.pos.z) > 24){ b.goal = { x: pt.pos.x + rand(-4, 4), z: pt.pos.z + rand(-4, 4) }; b.goalType = 'follow'; b.lootTarget = null; b.lootCrate = null; }
 }
 function mateThink(b){
-  const p = player; if (!p || !p.alive || b.mode !== 'walk') return;   // after the player is out the companion plays on its own
+  const p = player; if (!p || b.mode !== 'walk') return;
+  if (!p.alive){ mateTokenThink(b); return; }   // after the player is out the companion plays on its own, and brings the token back if there is one
   b.flee = null; b.invest = null;   // a companion never runs off on its own
   const d = dxz(b.pos.x, b.pos.z, p.pos.x, p.pos.z);
   if (p.mode === 'down'){
@@ -5483,8 +5490,10 @@ function drawMateBox(box, m, key){
   const p = player;
   let st;
   if (m.netGone) st = 'вышел из игры';
-  else if (!m.alive) st = 'выбыл';
+  else if (!m.alive){ const T = tokens.find(t => t.who === m); st = T ? (T.carrier ? 'выбыл · жетон несёт ' + (T.carrier === p ? 'ты' : T.carrier.name) : 'выбыл · жетон ждёт ' + Math.ceil(T.t) + ' с') : 'выбыл'; }
   else if (m.mode === 'down') st = 'ранен — помоги!';
+  else if (m.call) st = 'вызывает дирижабль';
+  else if (carried(m).length) st = 'несёт жетон ' + tokenNames(carried(m));
   else if (m.revive) st = m.revive.tg === p ? 'поднимает тебя' : 'поднимает ' + m.revive.tg.name;
   else if (m.mode === 'bus') st = 'в дирижабле';
   else if (m.mode === 'sky' || m.mode === 'glide') st = 'в полёте';
@@ -5568,6 +5577,153 @@ function updatePlayer(dt){
   }
 }
 
+/* =================== returning the fallen: tokens and signal towers ===================
+   Someone of a team is out while a teammate is still on their feet: their token stays where they fell (for 90 s).
+   A teammate walks over it to take it and brings it to any signal tower: 5 s at the tower and the friend comes back
+   with a jump from the sky above it — full health, no shield, a pistol. Whatever a carrier holds falls with them.
+   Online every game drops the same tokens by itself; taking one ('tkp') and the call ('tkr') travel as events. */
+const TOKEN_T = 90, CALL_T = 5, CALL_R = 4.5;
+const TOWERS = [];
+(function buildTowers(){
+  const steel = new THREE.MeshLambertMaterial({ color: 0xd9dee6 }), red = new THREE.MeshLambertMaterial({ color: 0xd8463a }), foot = new THREE.MeshLambertMaterial({ color: 0x6b7380 });
+  const clear = (x, z) => !insideHouse(x, z, 4) && !trees.some(t => dxz(t.x, t.z, x, z) < 4) && !rocks.some(k => dxz(k.x, k.z, x, z) < 4);
+  // one by every road from the square to a district, a little off the road, on its first free spot
+  for (let i = 1; i < POIS.length; i++){
+    const P = POIS[i], dx = P.x - POIS[0].x, dz = P.z - POIS[0].z, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
+    let x = POIS[0].x + dx * 0.55 - uz * 9, z = POIS[0].z + dz * 0.55 + ux * 9;
+    for (let k = 0; k < 12 && !clear(x, z); k++){ x += ux * 4; z += uz * 4; }
+    const y = terrainH(x, z) - 0.15, g = new THREE.Group(); g.position.set(x, y, z);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, 2.2), foot); base.position.y = 0.25; g.add(base);
+    for (let s = 0; s < 6; s++){ const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.3 - s * 0.03, 0.34 - s * 0.03, 2.4, 4), s % 2 ? red : steel); seg.position.y = 1.7 + s * 2.4; seg.rotation.y = PI / 4; g.add(seg); }
+    const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.2, 0.35, 10), steel); dish.position.set(0, 11.2, 0.45); dish.rotation.x = PI / 2.4; g.add(dish);
+    const light = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff4d3d })); light.position.y = 15.3; g.add(light);
+    // a gold pillar while someone of ours carries a token: where to bring it
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xffc83d, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 70, 10, 1, true), beamMat); beam.position.y = 35; beam.visible = false; g.add(beam);
+    scene.add(g);
+    addCollider({ minX: x - 0.45, maxX: x + 0.45, minY: y, maxY: y + 15.5, minZ: z - 0.45, maxZ: z + 0.45, kind: 'static' });
+    TOWERS.push({ i: i - 1, x, z, y: y + 0.5, g, light, beam, beamMat, el: null, txt: '' });
+  }
+})();
+const tokens = [];   // { who, x, y, z, t, carrier, g, el, dist, txt }
+const tokGeo = new THREE.BoxGeometry(0.55, 0.75, 0.12), tokMat = new THREE.MeshBasicMaterial({ color: 0xffc83d });
+function tokenOn(){ return settings.duo && game.mode === 'br' && !training.on && !tut.on && !!player; }
+// the ones whose game can bring them back: the player, a bot companion, a friend of our side
+function returnable(c){ return c === player || (c.isMate && !c.isRemote) || (c.isRemote && !c.foe && !c.netGone); }
+function teamStanding(c){ return CHARS.some(o => o !== c && o.alive && !o.isDecoy && o.team === c.team && o.mode !== 'down'); }
+function nearestTower(x, z){ let best = null, bd = Infinity; for (const tw of TOWERS){ const d = dxz(x, z, tw.x, tw.z); if (d < bd){ bd = d; best = tw; } } return best; }
+function carried(c){ return tokens.filter(T => T.carrier === c); }
+function callTower(c){ if (!carried(c).length) return null; const tw = nearestTower(c.pos.x, c.pos.z); return tw && dxz(c.pos.x, c.pos.z, tw.x, tw.z) < CALL_R ? tw : null; }
+function tokenNames(list){ return list.map(T => T.who.name).join(', '); }
+// in kill(): a token where they fell, and whatever they carried falls with them
+function tokenFall(v){
+  if (!tokenOn() || game.ended) return;
+  for (const T of carried(v)){ T.carrier = null; T.x = v.pos.x; T.y = v.pos.y; T.z = v.pos.z; T.t = TOKEN_T; tokenShow(T, true); }
+  if (!returnable(v) || v.team !== player.team || !teamStanding(v)) return;
+  tokenDrop(tokens.find(T => T.who === v));
+  const gy = supportHeight(v.pos.x, v.pos.z, v.pos.y + 0.5), ty = v.pos.y - gy > 1.5 ? gy : v.pos.y;   // out in the air: it falls to the ground below
+  const g = new THREE.Group(), plate = new THREE.Mesh(tokGeo, tokMat); plate.position.y = 0.9; g.add(plate);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 14, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffc83d, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
+  beam.position.y = 7; g.add(beam); g.position.set(v.pos.x, ty, v.pos.z); scene.add(g);
+  const el = document.createElement('div'); el.className = 'mk'; el.style.setProperty('--c', '#ffc83d');
+  el.innerHTML = `<b>◆</b><span>Жетон: ${esc(v.name)} <i></i></span>`; $('marks').appendChild(el);
+  tokens.push({ who: v, x: v.pos.x, y: ty, z: v.pos.z, t: TOKEN_T, carrier: null, g, plate, el, dist: el.querySelector('i'), txt: '' });
+  feed(`<span class="w">Жетон</span> ${mkWho(v)} <span class="w">остался на месте — отнесите его к сигнальной вышке</span>`, true);
+}
+function tokenShow(T, on){ T.g.visible = on; T.el.hidden = !on; if (on) T.g.position.set(T.x, T.y, T.z); }
+function tokenDrop(T){ if (!T) return; scene.remove(T.g); T.el.remove(); const i = tokens.indexOf(T); if (i >= 0) tokens.splice(i, 1); }
+function clearTokens(){ for (const T of tokens.slice()) tokenDrop(T); for (const tw of TOWERS){ tw.beam.visible = false; if (tw.el){ tw.el.remove(); tw.el = null; } } }
+function tokenTake(T, c){
+  T.carrier = c; tokenShow(T, false);
+  if (net.on && !net.applying) netEv('tkp', [cid(T.who), cid(c)]);
+  feed(`${mkWho(c)} <span class="w">подобрал жетон</span> ${mkWho(T.who)}`, true);
+  if (c === player){ centerMsg('Жетон у тебя: ' + T.who.name, 'Отнеси его к сигнальной вышке — их видно на карте, золотой столб над ближайшей', 3.2); sTone(880, 1320, 0.18, 0.12, 'triangle', { prio: true }); }
+  else if (T.who === player) centerMsg('', c.name + ' несёт твой жетон к вышке', 2.5);
+}
+// the call went through: back into the game, here and (as an event) in every other game
+function tokenReturn(who, tw, by){
+  if (net.on && !net.applying) netEv('tkr', [cid(who), tw.i, cid(by)]);
+  tokenDrop(tokens.find(T => T.who === who));
+  respawnChar(who, tw, by);
+}
+function respawnChar(c, tw, by){
+  if (c.alive) return;
+  c.alive = true; c.mode = 'sky'; c.hp = 100; c.sh = 0; c.downBy = null; c.revive = null; c.call = null; c.grap = null; c.aiming = false; c.useT = 0; c.reloadT = 0; c.target = null;
+  const x = tw.x + rand(-3, 3), z = tw.z + rand(-3, 3);
+  c.pos.set(x, tw.y + 85, z); c.vel.set(0, -6, 0); c.onGround = false;
+  c.m.root.visible = true; c.m.root.rotation.x = 0;
+  if (!c.isRemote){ c.inv = [newWeapon('pistol', 1), null, null, null, null]; c.slot = -1; setSlot(c, 1); c.mats = Math.max(30, c.mats | 0); }
+  else if (c.net){ c.net.x = x; c.net.y = c.pos.y; c.net.z = z; }   // their own game sends the rest
+  c.landX = tw.x + rand(-5, 5); c.landZ = tw.z + rand(-5, 5);
+  if (net.on && net.outOrder && typeof c.netSlot === 'number'){ const i = net.outOrder.indexOf(c.netSlot); if (i >= 0) net.outOrder.splice(i, 1); }   // not out any more
+  game.alive++;
+  const via = by && by !== c ? (by === player ? ' — ты вызвал дирижабль' : ' — дирижабль вызвал') : '';
+  feed(`${mkWho(c)} <span class="w">вернулся в игру${via}</span>${by && by !== c && by !== player ? ' ' + mkWho(by) : ''}`, true);
+  sTone(520, 1040, 0.4, 0.12, 'triangle', { rev: 0.4, prio: true });
+  if (c === player){
+    game.spectate = null; game.killer = null; specHide(); $('recapPanel').hidden = true; buildMode = false; sfxJumpOut();
+    centerMsg('Ты снова в игре!', (by && by !== player ? by.name + ' вызвал' : 'Друзья вызвали') + ' дирижабль. Приземляйся у вышки — с собой только пистолет', 3.5);
+  } else if (c.team === player.team) centerMsg(c.name + ' снова в игре', 'Прыгает к вышке', 2.2);
+}
+// every frame of a match: timers, taking tokens by walking over them, the calls at the towers, labels and pillars
+function updateTokens(dt){
+  if (!tokenOn()){ if (tokens.length) clearTokens(); return; }
+  const local = [player].concat(mate && !mate.isRemote ? [mate] : []);
+  for (const T of tokens.slice()){
+    if (T.who.alive || T.who.netGone){ tokenDrop(T); continue; }
+    if (T.carrier && (!T.carrier.alive || T.carrier.netGone)){ const c = T.carrier; T.carrier = null; T.x = c.pos.x; T.y = c.pos.y; T.z = c.pos.z; T.t = TOKEN_T; tokenShow(T, true); }
+    if (T.carrier) continue;
+    if ((T.t -= dt) <= 0){ feed(`<span class="w">Жетон</span> ${mkWho(T.who)} <span class="w">пропал</span>`, true); if (T.who === player) centerMsg('Жетон пропал', 'Вернуться в этот матч уже не выйдет', 2.5); tokenDrop(T); continue; }
+    for (const c of local){
+      if (c.alive && c.mode === 'walk' && c.team === T.who.team && Math.hypot(c.pos.x - T.x, c.pos.y - T.y, c.pos.z - T.z) < 2.2){ tokenTake(T, c); break; }
+    }
+  }
+  // a carrier of ours (a bot companion starts by itself) holding the call at a tower
+  for (const c of local){
+    if (c !== player && c.alive && c.mode === 'walk' && !c.call){ const tw = callTower(c); if (tw) c.call = { tw, t: 0 }; }
+    const r = c.call; if (!r) continue;
+    if (!c.alive || c.mode !== 'walk' || dxz(c.pos.x, c.pos.z, r.tw.x, r.tw.z) > CALL_R + 0.6 || !carried(c).length || (c === player && mouseL)){ c.call = null; continue; }
+    if (c !== player && c.target && c.visible && c.pos.distanceTo(c.target.pos) < 15){ c.call = null; continue; }   // a bot fights off a close enemy first
+    r.t += dt;
+    if (r.t >= CALL_T){ c.call = null; for (const T of carried(c)) tokenReturn(T.who, r.tw, c); }
+  }
+  // labels over the tokens on the ground, and over the nearest tower while I carry one
+  const w = window.innerWidth, h = window.innerHeight, from = player.alive ? player.pos : camera.position;
+  const place = (el, x, y, z) => {
+    _pv.set(x, y, z).project(camera);
+    let sx = (_pv.x * 0.5 + 0.5) * w, sy = (-_pv.y * 0.5 + 0.5) * h, edge = false;
+    if (_pv.z > 1){ sx = w - sx; sy = h - 24; edge = true; }
+    if (sx < 30 || sx > w - 30 || sy < 30 || sy > h - 24){ sx = clamp(sx, 30, w - 30); sy = clamp(sy, 30, h - 24); edge = true; }
+    el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-100%)`;
+    if (el.classList.contains('edge') !== edge) el.classList.toggle('edge', edge);
+  };
+  for (const T of tokens){
+    if (T.carrier) continue;
+    T.plate.rotation.y += dt * 2.4; T.plate.position.y = 0.9 + Math.sin(wall * 3) * 0.12;
+    place(T.el, T.x, T.y + 2.2, T.z);
+    const txt = Math.round(Math.hypot(T.x - from.x, T.z - from.z)) + ' м · ' + Math.ceil(T.t) + ' с'; if (txt !== T.txt){ T.txt = txt; T.dist.textContent = txt; }
+  }
+  const mine = player.alive && carried(player).length > 0, near = mine ? nearestTower(player.pos.x, player.pos.z) : null;
+  const ours = tokens.some(T => T.carrier);
+  for (const tw of TOWERS){
+    tw.beam.visible = ours; if (ours) tw.beamMat.opacity = 0.22 + Math.sin(wall * 4 + tw.i) * 0.08;
+    tw.light.visible = Math.sin(wall * 5 + tw.i) > -0.2;
+    if (tw === near){
+      if (!tw.el){ tw.el = document.createElement('div'); tw.el.className = 'mk'; tw.el.style.setProperty('--c', '#ffc83d'); tw.el.innerHTML = '<b>▲</b><span>Сигнальная вышка <i></i></span>'; $('marks').appendChild(tw.el); tw.txt = ''; }
+      place(tw.el, tw.x, tw.y + 16.5, tw.z);
+      const txt = Math.round(dxz(tw.x, tw.z, from.x, from.z)) + ' м'; if (txt !== tw.txt){ tw.txt = txt; tw.el.querySelector('i').textContent = txt; }
+    } else if (tw.el){ tw.el.remove(); tw.el = null; }
+  }
+}
+// a bot companion whose player is out goes for the player's token and brings it to the nearest tower
+function mateTokenThink(b){
+  const T = tokens.find(t => t.who === player); if (!T) return;
+  if (b.target && b.visible && b.pos.distanceTo(b.target.pos) < 20) return;   // a close fight comes first
+  const go = T.carrier === b ? nearestTower(b.pos.x, b.pos.z) : (T.carrier ? null : T);
+  if (!go) return;
+  b.goal = { x: go.x + (go === T ? 0 : 1.6), z: go.z + (go === T ? 0 : 1.6) }; b.goalType = 'token'; b.lootTarget = null; b.lootCrate = null; b.carGoal = null; b.flee = null; b.invest = null;
+}
+
 /* =================== camera =================== */
 const camState = { back: 3.4, right: 0.8, up: 0.3 };
 let menuAng = 0.6, specYaw = 0;
@@ -5599,7 +5755,9 @@ function updateSpecHUD(){
   setHidden($('specBox'), 'spb', !on);
   if (!on) return;
   const S = game.spectate, L = specList(), foe = S.team !== player.team, i = L.indexOf(S);
-  setT($('specLbl'), 'spl', 'Наблюдаешь' + (L.length > 1 && i >= 0 ? ' · ' + (i + 1) + ' из ' + L.length : ''));
+  const myT = tokens.find(T => T.who === player);   // my way back: where my token is
+  setT($('specLbl'), 'spl', 'Наблюдаешь' + (L.length > 1 && i >= 0 ? ' · ' + (i + 1) + ' из ' + L.length : '')
+    + (myT ? (myT.carrier ? ' · твой жетон несёт ' + myT.carrier.name : ' · твой жетон ждёт ещё ' + Math.ceil(myT.t) + ' с') : ''));
   setT($('specName'), 'spn', S.name);
   const where = S.mode === 'down' ? 'ранен' : (S.mode === 'drive' ? 'за рулём' : (S.mode === 'sky' || S.mode === 'glide' ? 'в небе' : (S.mode === 'bus' ? 'на дирижабле' : '')));
   setT($('specSt'), 'sps', (S.isRemote ? (foe ? 'соперник' : 'друг') : (S.isMate ? 'напарник' : 'бот')) + (where ? ' · ' + where : '') + ' · устранений: ' + (S.kills | 0));
@@ -5762,6 +5920,12 @@ function drawMap(ctx, W, cx, cz, range, names){
   for (const v of vehicles){ if (!v.alive || v.driver) continue; ctx.fillRect(v.pos.x - 3.5 / s, v.pos.z - 2.5 / s, 7 / s, 5 / s); ctx.strokeRect(v.pos.x - 3.5 / s, v.pos.z - 2.5 / s, 7 / s, 5 / s); }
   // teammates (blue dots, red when wounded) and the team's markers
   const team = net.on && !net.duel ? netFriends().filter(c => !c.foe) : (mate ? [mate] : []);
+  // signal towers (gold while one of ours carries a token) and our tokens on the ground
+  if (tokenOn()){
+    const hot = tokens.some(T => T.carrier), r = (names ? 8 : 6) / s;
+    for (const tw of TOWERS){ ctx.fillStyle = hot ? '#ffc83d' : '#e8edf4'; ctx.strokeStyle = '#0b1322'; ctx.lineWidth = 1.4 / s; ctx.beginPath(); ctx.moveTo(tw.x, tw.z - r); ctx.lineTo(tw.x + r * 0.8, tw.z + r * 0.6); ctx.lineTo(tw.x - r * 0.8, tw.z + r * 0.6); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    for (const T of tokens){ if (T.carrier) continue; const q = (5 + Math.sin(wall * 6) * 1.2) / s; ctx.fillStyle = '#ffc83d'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4 / s; ctx.beginPath(); ctx.moveTo(T.x, T.z - q); ctx.lineTo(T.x + q, T.z); ctx.lineTo(T.x, T.z + q); ctx.lineTo(T.x - q, T.z); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  }
   for (const c of team){ if (!c.alive || c.mode === 'bus') continue; ctx.fillStyle = c.mode === 'down' ? '#ff5468' : '#4fb4ff'; ctx.strokeStyle = '#0b1322'; ctx.lineWidth = 1.5 / s; ctx.beginPath(); ctx.arc(c.pos.x, c.pos.z, 4.5 / s, 0, TAU); ctx.fill(); ctx.stroke(); }
   for (const m of marks){
     const r = (6 + Math.sin(wall * 5) * 1.5) / s;
@@ -5813,6 +5977,10 @@ function updateHUD(dt){
   const todLbl = skyNow.night > 0.5 ? 'Ночь' : (skyNow.dusk > 0.45 ? (tod.t < 0.5 ? 'Рассвет' : 'Закат') : 'День');
   const evTxt = eventHUDText(); setHidden($('evBox'), 'evb', !evTxt); if (evTxt){ setT($('evBox'), 'evt', evTxt); $('evBox').classList.toggle('on', !!evt.cur); }
   setT($('todBox'), 'tod', todLbl + ' · ' + todClock() + (WX.type !== 'clear' ? ' · ' + WTYPES[WX.type].name : '') + (skyNow.night > 0.4 ? ' · ' + keyLbl('F — ', '') + 'фонарик ' + (p.flash ? 'вкл' : 'выкл') : ''));
+  // carrying a friend's token: whose, and how far the nearest tower is
+  const myTok = p.alive ? carried(p) : [], twN = myTok.length ? nearestTower(p.pos.x, p.pos.z) : null;
+  setHidden($('tokBox'), 'tkb', !twN);
+  if (twN) setT($('tokBox'), 'tkt', 'Жетон: ' + tokenNames(myTok) + ' · до вышки ' + Math.round(dxz(p.pos.x, p.pos.z, twN.x, twN.z)) + ' м');
   const buffOn = p.alive && p.speedT > 0;
   setHidden($('buff'), 'buff', !buffOn);
   if (buffOn) setT($('buff'), 'bufft', 'Ускорение · ' + Math.ceil(p.speedT) + ' с');
@@ -5831,6 +5999,7 @@ function updateHUD(dt){
   const KE = touchMode ? '<kbd class="tap">Жми</kbd>' : '<kbd>E</kbd>';
   const rvT = p.alive ? reviveTarget(p) : null;
   if (rvT) pr = `${KE}<span>Поднять напарника: <span class="rn">${esc(rvT.name)}</span></span>`;
+  else if (p.alive && p.mode === 'walk' && !p.call && callTower(p)) pr = `${KE}<span>Вызвать дирижабль: <span class="rn">${esc(tokenNames(carried(p)))}</span> · ${CALL_T} с у вышки</span>`;
   else if (p.alive && p.mode === 'walk'){
     const t = interactTarget(p);
     if (t && t.kind === 'veh'){ const vh = t.o; pr = `${KE}<span>Сесть: <span class="rn">${vh.T.name}</span> · прочность ${Math.ceil(vh.hp / vh.T.hp * 100)}%</span>`; }
@@ -5844,6 +6013,7 @@ function updateHUD(dt){
   const helper = p.mode === 'down' ? CHARS.find(c => c.revive && c.revive.tg === p) : null;
   if (p.alive && p.mode === 'down'){ ub = helper ? helper.name + ' поднимает тебя' : 'Ранен · кровотечение'; uf = helper ? helper.revive.t / REVIVE_T : p.hp / 100; }
   else if (p.revive){ ub = 'Поднимаю: ' + p.revive.tg.name; uf = p.revive.t / REVIVE_T; }
+  else if (p.call){ ub = 'Вызываю дирижабль: ' + tokenNames(carried(p)); uf = p.call.t / CALL_T; }
   else if (p.useT > 0 && p.item && p.item.t === 'c'){ ub = 'Применяю: ' + CONS[p.item.kind].name; uf = 1 - p.useT / p.useTotal; }
   else if (p.reloadT > 0){ ub = 'Перезарядка'; uf = 1 - p.reloadT / p.reloadTotal; }
   setHidden(H.useBar, 'ub', !ub);
@@ -5978,6 +6148,7 @@ function actBuild(p){ if (noBuild()){ buildMode = false; noBuildMsg(); return; }
 function actPiece(p, t){ if (p.mode !== 'walk') return; if (noBuild()){ noBuildMsg(); return; } buildMode = true; buildType = t; p.reloadT = 0; p.useT = 0; mouseR = false; uiBlip(true); }
 function actInteract(p){
   const rv = reviveTarget(p); if (rv){ p.revive = { tg: rv, t: 0 }; uiBlip(true); return; }
+  const tw = p.mode === 'walk' && !p.call ? callTower(p) : null; if (tw){ p.call = { tw, t: 0 }; uiBlip(true); return; }
   if (p.mode === 'drive') exitVehicle(p, false);
   else if (p.mode === 'walk'){
     const t = interactTarget(p);
@@ -6198,7 +6369,7 @@ const game = { mode: 'br', state: 'menu', time: 0, paused: false, ended: false, 
 function clearMatch(){
   for (const ch of CHARS){ scene.remove(ch.m.root); for (const k in ch.m.M) ch.m.M[k].dispose(); }
   clearGadgets();
-  specHide();
+  specHide(); clearTokens();
   CHARS = []; bots = []; player = null; mate = null; game.spectate = null; duoPing.on = false; pingMark.visible = false; clearMarks(); wheelUp(true);
   document.body.classList.remove('duo', 'nobuild'); clearCover();
   if (game.replay){ game.replay = null; $('replayUI').hidden = true; }
@@ -8092,6 +8263,9 @@ function netHandle(type, a, from){
     case 'k': netKill(a); break;
     case 'kd': { const c = netChar(a[0]); if (c && c.alive && c.mode !== 'down' && c.mode !== 'bus'){ net.applying = true; knockDown(c, netChar(a[1]), String(a[2] || '').slice(0, 30)); } break; }
     case 'rv': { const c = netChar(a[0]); if (c && c.alive && c.mode === 'down'){ net.applying = true; reviveChar(c); } break; }
+    // tokens: a friend took one of our side, or called someone back at a tower (of any side: their person is back in every game)
+    case 'tkp': { const w = netChar(a[0]), c = netChar(a[1]), T = w && tokens.find(t => t.who === w); if (T && c && c.alive && c !== player){ net.applying = true; tokenTake(T, c); } break; }
+    case 'tkr': { const w = netChar(a[0]), tw = TOWERS[netNum(a[1]) | 0], by = netChar(a[2]); if (w && tw && !w.alive && !w.netGone && !game.ended){ net.applying = true; tokenReturn(w, tw, by); } break; }
     case 'ad': { if (net.host) break; net.applying = true; const d = spawnAirdrop(!!a[2], { x: netNum(a[0]), z: netNum(a[1]), nid: String(a[3]) }); if (a[2]) evt.drop = d; break; }
     case 'es': if (!net.host) netStartEvent(a); break;
     case 'ee': if (!net.host) endEvent(!!a[0]); break;
@@ -8832,6 +9006,7 @@ function update(dt){
   updateTraining(dt);
   updateTutorial(dt);
   statTick(dt);
+  if (game.state === 'play' && !game.ended && player) updateTokens(dt);
   jumpPressed = false;
   if (net.room) netFrame();
 }
@@ -8882,7 +9057,7 @@ function loop(now){
 window.addEventListener('resize', () => { renderer.setSize(window.innerWidth, window.innerHeight); camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); if (game.state === 'play') sizeMini(); });
 requestAnimationFrame(loop);
 
-window.ostrovDebug = { net, netFrame, netPoll, netBegin, netJoin, netLeave, netHostStart, openOnline, netHandle, netWorld, netMyState, cid, netChar, toMenu, get remote(){ return net.remote; }, gadgets, deployGadget, GADGETS, domeBetween, traceShot, explodeAt, losBetween, randomSupply, botWantsPickup, get CHARS2(){ return CHARS; }, stormMesh, makeCharMesh, tod, evt, evtFx, startEvent, endEvent, planEvents, eventsTick, strike, pickStrike, CHALLENGES, weekChallenge, startChallenge, get chData(){ return chData; }, get chBackup(){ return chBackup; }, randomWeapon, replayTick, rec, startReplay, endReplay, replayFromEnd, recapHTML, cloud, sync, cloudStart, cloudPush, get xp(){ return xpData.xp; }, get wardrobeName(){ return wardrobe.name; }, board, boardLocal, pushMyRow, renderBoard, openBoard, finishMatch, cover, spawnCover, noBuild, xpData, addXP, levelInfo, renderLevel, get ms(){ return ms; }, get mate(){ return mate; }, duoCommand, duoPing, aliveTeams, knockDown, reviveChar, get daily(){ return daily; }, questEvent, genQuests, renderDaily, ensureDay, showEnd, updateCamera, updateHUD, tut, TUT, startTutorial, trees, get mapOpen2(){ return mapOpen; }, assist, updateAimAssist, aimVisible, get CHARS(){ return CHARS; }, renderer, scene, camera, sun, setTouch, TC, inputAxes, get buildMode(){ return buildMode; }, get mouseL(){ return mouseL; }, get mouseR(){ return mouseR; }, get mapOpen(){ return mapOpen; }, openCustom, closeCustom, custom, SHOW, get wardrobe(){ return wardrobe; }, playerLook, unlock, damage, openProfile, get profile(){ return profile; }, get ms(){ return ms; }, training, startTraining, startAim, spawnSparBot, fireWeapon, supportHeight, queryArea, WEAP, PROJ, crates, drops, projs, smokes, spawnAirdrop, launchProj, makeCrate, newWeapon, newThrow, newCons, placeBuild, buildTarget, enterVehicle, terrainH, vehicles, structs, settings, audio:() => ({ state: AC && AC.state, voices, music: MUS.on, mode: MUS.mode, bpm: MUS.bpm, prog: MUS.prog, lv: Object.assign({}, MUS.lv) }), game, storm, bus, get player(){ return player; }, get bots(){ return bots; }, startMatch, builds, pickups, update };
+window.ostrovDebug = { tokens, TOWERS, tokenTake, tokenReturn, respawnChar, updateTokens, net, netFrame, netPoll, netBegin, netJoin, netLeave, netHostStart, openOnline, netHandle, netWorld, netMyState, cid, netChar, toMenu, get remote(){ return net.remote; }, gadgets, deployGadget, GADGETS, domeBetween, traceShot, explodeAt, losBetween, randomSupply, botWantsPickup, get CHARS2(){ return CHARS; }, stormMesh, makeCharMesh, tod, evt, evtFx, startEvent, endEvent, planEvents, eventsTick, strike, pickStrike, CHALLENGES, weekChallenge, startChallenge, get chData(){ return chData; }, get chBackup(){ return chBackup; }, randomWeapon, replayTick, rec, startReplay, endReplay, replayFromEnd, recapHTML, cloud, sync, cloudStart, cloudPush, get xp(){ return xpData.xp; }, get wardrobeName(){ return wardrobe.name; }, board, boardLocal, pushMyRow, renderBoard, openBoard, finishMatch, cover, spawnCover, noBuild, xpData, addXP, levelInfo, renderLevel, get ms(){ return ms; }, get mate(){ return mate; }, duoCommand, duoPing, aliveTeams, knockDown, reviveChar, get daily(){ return daily; }, questEvent, genQuests, renderDaily, ensureDay, showEnd, updateCamera, updateHUD, tut, TUT, startTutorial, trees, get mapOpen2(){ return mapOpen; }, assist, updateAimAssist, aimVisible, get CHARS(){ return CHARS; }, renderer, scene, camera, sun, setTouch, TC, inputAxes, get buildMode(){ return buildMode; }, get mouseL(){ return mouseL; }, get mouseR(){ return mouseR; }, get mapOpen(){ return mapOpen; }, openCustom, closeCustom, custom, SHOW, get wardrobe(){ return wardrobe; }, playerLook, unlock, damage, openProfile, get profile(){ return profile; }, get ms(){ return ms; }, training, startTraining, startAim, spawnSparBot, fireWeapon, supportHeight, queryArea, WEAP, PROJ, crates, drops, projs, smokes, spawnAirdrop, launchProj, makeCrate, newWeapon, newThrow, newCons, placeBuild, buildTarget, enterVehicle, terrainH, vehicles, structs, settings, audio:() => ({ state: AC && AC.state, voices, music: MUS.on, mode: MUS.mode, bpm: MUS.bpm, prog: MUS.prog, lv: Object.assign({}, MUS.lv) }), game, storm, bus, get player(){ return player; }, get bots(){ return bots; }, startMatch, builds, pickups, update };
 }
 
 const hot = window.claude && window.claude.hot;
