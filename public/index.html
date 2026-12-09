@@ -271,6 +271,14 @@ input[type=range]{width:min(200px,70vw);accent-color:var(--sun)}
 .hist th{text-align:left;font-weight:500;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);padding:6px 8px;border-bottom:1px solid var(--line)}
 .hist td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
 .hist tr.win td{color:var(--sun)}
+/* the table after an online match */
+.hist.teamt td:first-child{max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.hist.teamt td:not(:first-child),.hist.teamt th:not(:first-child){text-align:right}
+.hist.teamt tr.me td{background:rgba(255,200,61,.1)}
+.hist.teamt td.out{color:var(--dim)}
+.hist.teamt .mvp{font:10px/1 var(--body);font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:var(--sun);color:var(--sun-ink);padding:2px 5px;margin-left:6px;vertical-align:1px}
+#endTeam.duel th:nth-child(4),#endTeam.duel td:nth-child(4){display:none}
+#endTeam .cta-row{margin-top:12px}
 .ghost.danger{border-color:rgba(255,84,104,.5);color:var(--danger)}
 #endExtra{display:grid;gap:8px}
 #endExtra p{margin:0}
@@ -812,6 +820,11 @@ body.touch .keys{display:none}
       <div><dt>Время</dt><dd id="stT">0:00</dd></div>
       <div><dt id="stPLbl">Игроков</dt><dd id="stP">20</dd></div>
     </dl>
+    <div id="endTeam" class="daily recap" hidden>
+      <div class="dhead"><span class="lbl" id="endTeamLbl">Итоги отряда</span><span class="hint" id="endSeries"></span></div>
+      <div class="histwrap"><table class="hist teamt"><thead><tr><th>Игрок</th><th>Устр.</th><th>Урон</th><th>Подъёмы</th><th>В игре</th></tr></thead><tbody id="endTeamBody"></tbody></table></div>
+      <div class="cta-row"><button id="rematch" class="cta sm" type="button">Реванш</button><span class="hint" id="rematchHint"></span></div>
+    </div>
     <div id="endExtra" hidden>
       <p class="lbl" id="endAchLbl">Новые достижения</p>
       <div id="endAchList" class="achmini"></div>
@@ -6194,6 +6207,10 @@ function showEnd(win, place, k){
   $('endPlace').textContent = place;
   $('endEyebrow').textContent = (win ? 'Победа' : 'Матч окончен') + (game.challenge ? ' · вызов недели' : '') + (net.on ? (net.duel ? ' · дуэль с другом' : (net.humans.filter(Boolean).length > 2 ? ' · отряд' : ' · дуэт с другом')) : (settings.duo && mate ? ' · дуэт' : '')) + (settings.noBuild ? ' · без стройки' : '');
   $('again').textContent = net.room ? 'В комнату' : 'Ещё раз';
+  // an online match: the table of everyone in it, the series, and the rematch button take the lead
+  const olEnd = !!(net.mid && net.roster.length && net.humans.length);
+  $('again').className = olEnd && net.room ? 'ghost' : 'cta';
+  if (olEnd){ netSeriesRecord(win); renderEndTeam(); } else $('endTeam').hidden = true;
   const duo = settings.duo && !!mate;
   $('endTitle').textContent = win ? (duo ? 'Остров ваш' : 'Остров твой') : (place <= 5 ? 'Почти!' : (duo ? 'Команда выбыла' : 'Тебя устранили'));
   if (duo) $('endSub').textContent = (win ? (mate.isRemote ? 'Вы вдвоём пережили бурю и всех соперников. ' : 'Вы с напарником пережили бурю и всех соперников. ') : (k && k !== player && k !== mate ? 'Последним команду добил ' + k.name + '. ' : 'Команду забрала буря. ')) + (mate.isRemote ? 'Друг ' : 'Напарник ') + mate.name + ': ' + mate.kills + ' ' + plural(mate.kills, 'устранение', 'устранения', 'устранений') + '. Место ' + place + ' из ' + game.total + ' команд.';
@@ -7967,9 +7984,9 @@ function netBegin(cfg, mid, slot){
   for (const id of ['online', 'menu', 'end', 'pause', 'profile', 'board', 'cloudPick']) $(id).hidden = true;
   if (game.replay){ game.replay = null; $('replayUI').hidden = true; }
   Object.assign(net, { on: true, cfg: C, mid, slot, roster: C.ro, out: [], seq: 0, inSeq: [0, 0, 0, 0], acks: [0, 0, 0, 0], fSeq: [0, 0, 0, 0], pn: 0, shots: [], shotSeq: 0, swing: 0,
-    rxAt: performance.now(), stale: false, remote: null, humans: [], byNid: [], duel: C.mo === 'duel' });
+    rxAt: performance.now(), stale: false, remote: null, humans: [], byNid: [], duel: C.mo === 'duel', stopT: null });
   net.pk.clear();
-  if (!net.host) netPresence({ st: 'play', m: mid, q: [], a: [0, 0, 0, 0], f: [], s: null });
+  if (!net.host) netPresence({ st: 'play', m: mid, q: [], a: [0, 0, 0, 0], f: [], s: null, rd: null });
   startMatch();
   // a seat whose person already left the room before the match began
   for (let i = 0; i < net.roster.length; i++) if (i !== net.slot && !net.people.has(net.roster[i])) netDropHuman(net.humans[i]);
@@ -8104,7 +8121,7 @@ async function netJoin(code, host){
 }
 // step into a room: Claude's own (by code) or a direct link between the two browsers — both look the same from here on
 function netAttach(room, code, host){
-  Object.assign(net, { room, code, host, direct: !!room.direct, people: new Map(), lastP: new Map(), hostLabel: null, me: null, lastPeers: null, skipMid: null, mine: {}, connected: room.connected(), on: false, mid: '' });
+  Object.assign(net, { room, code, host, direct: !!room.direct, people: new Map(), lastP: new Map(), hostLabel: null, me: null, lastPeers: null, skipMid: null, mine: {}, connected: room.connected(), on: false, mid: '', series: null });
   net.unsub = [
     room.onPeers(() => { netPoll(); renderLobbyIfOpen(); }, (e) => netRoomLost(e)),
     room.onConnection((c) => { net.connected = c; renderLobbyIfOpen(); }, (e) => netRoomLost(e)),
@@ -8346,9 +8363,11 @@ function netFrame(){
     const st = now - net.rxAt > 4000;
     if (st !== net.stale){ net.stale = st; if (st && game.state === 'play' && !game.ended) centerMsg('', 'Связь с другом прерывается…', 2.5); }
   }
+  // on the results screen the friends' numbers and "ready" marks keep arriving
+  if (game.state === 'end' && net.mid && !$('end').hidden && now - (net.endAt || 0) > 500){ net.endAt = now; renderEndTeam(); }
   if (!net.on || !net.mid || now - net.sendAt < NET_DT) return;
   net.sendAt = now;
-  const patch = { s: netMyState(), a: net.inSeq.slice(), f: netRecentShots(), q: netQueue(1100) };
+  const patch = { s: netMyState(), a: net.inSeq.slice(), f: netRecentShots(), q: netQueue(1100), ps: netMyStats() };
   if (net.host) patch.w = netWorld(Math.max(500, 3750 - (net.base || 0) - jbytes(patch) - net.cut));
   room.presence(patch).catch((e) => { if (e && e.code === 'invalid_argument') net.cut = Math.min(2400, net.cut + 300); });
 }
@@ -8359,6 +8378,74 @@ setInterval(() => {
   if (net.on && (game.state === 'play' || game.state === 'end')){ while (el > 0.0005){ const d = Math.min(0.05, el); update(d); el -= d; } }
   else netFrame();
 }, 200);
+
+// ---- after an online match: everyone's numbers side by side, a rematch, and the score of the series
+// my own numbers, kept in my presence (ps) so the others can put them in their table: match, kills, damage, revives, seconds in the game, alive
+function netMyStats(){
+  const p = player; if (!p || !ms || !net.mid) return null;
+  if (game.ended && net.stopT == null) net.stopT = game.time;   // the clock of the table stops with the match
+  const end = net.stopT == null ? game.time : net.stopT;
+  const t = p.alive ? end : (game.deathInfo ? Math.min(game.deathInfo.t, end) : end);
+  return [net.mid, p.kills | 0, Math.round(ms.damage || 0), ms.revives | 0, Math.round(t), p.alive ? 1 : 0];
+}
+function netSeriesRecord(win){
+  if (!net.mid || (net.series && net.series.lastMid === net.mid)) return;
+  // a series is the same people in the same mode, one match after another
+  const key = (net.duel ? 'd' : 'c') + ':' + net.roster.slice().sort().join(',');
+  if (!net.series || net.series.key !== key) net.series = { key, games: 0, wins: 0, by: {} };
+  const S = net.series; S.lastMid = net.mid; S.games++;
+  if (net.duel){ const mine = net.roster[net.slot], foe = net.roster.find(l => l !== mine); const w = win ? mine : foe; S.by[w] = (S.by[w] || 0) + 1; }
+  else if (win) S.wins++;
+}
+function renderEndTeam(){
+  const box = $('endTeam'), on = !!(net.mid && net.roster.length && net.humans.length && player);
+  box.hidden = !on; if (!on) return;
+  box.classList.toggle('duel', !!net.duel);
+  $('endTeamLbl').textContent = net.duel ? 'Итоги дуэли' : (net.humans.filter(Boolean).length > 2 ? 'Итоги отряда' : 'Итоги дуэта');
+  const rows = [];
+  for (let i = 0; i < net.roster.length; i++){
+    const c = net.humans[i]; if (!c) continue;
+    let st = null;
+    if (c === player) st = netMyStats();
+    else { const pr = net.people.get(net.roster[i]); if (pr && Array.isArray(pr.ps) && pr.ps[0] === net.mid) st = pr.ps; }
+    const k = st ? netNum(st[1]) | 0 : c.kills | 0, d = st ? netNum(st[2]) | 0 : null, r = st ? netNum(st[3]) | 0 : null, t = st ? netNum(st[4]) | 0 : null;
+    rows.push({ c, k, d, r, t, gone: !!c.netGone, alive: !c.netGone && (st ? !!st[5] : c.alive), score: k * 100 + (d || 0) + (r || 0) * 60 });
+  }
+  rows.sort((a, b) => b.score - a.score);
+  const best = rows[0] && rows[0].score > 0 ? rows[0] : null;
+  $('endTeamBody').innerHTML = rows.map(R => `<tr class="${R.c === player ? 'me' : ''}"><td>${esc(R.c.name)}${R === best ? '<span class="mvp">лучший</span>' : ''}</td><td>${R.k}</td><td>${R.d == null ? '—' : R.d}</td><td>${R.r == null ? '—' : R.r}</td>`
+    + `<td class="${R.alive ? '' : 'out'}">${R.gone ? 'вышел' : (R.t == null ? '—' : fmtTime(R.t)) + (R.alive ? ' · жив' : '')}</td></tr>`).join('');
+  const S = net.series; let ser = '';
+  if (S && S.games){
+    if (net.duel){ const mine = net.roster[net.slot], foe = net.roster.find(l => l !== mine), fc = net.humans[net.roster.indexOf(foe)]; ser = 'Счёт серии: ' + (S.by[mine] || 0) + ' : ' + (S.by[foe] || 0) + (fc ? ' с ' + fc.name : ''); }
+    else ser = 'Серия: ' + S.wins + ' ' + plural(S.wins, 'победа', 'победы', 'побед') + ' из ' + S.games;
+  }
+  $('endSeries').textContent = ser;
+  renderRematch();
+}
+// the host starts the rematch; friends say they're ready
+function renderRematch(){
+  const b = $('rematch'), hint = $('rematchHint');
+  if (!net.room){ b.hidden = true; hint.textContent = 'Комната закрыта — для реванша создайте новую'; return; }
+  b.hidden = false;
+  if (net.host){
+    const guests = netGuests(), duel = settings.olMode === 1, ready = guests.filter(([, pr]) => pr.rd === net.mid).length;
+    b.textContent = 'Реванш';
+    b.disabled = !guests.length || (duel && guests.length !== 1);
+    hint.textContent = !guests.length ? 'Друзья вышли из комнаты' : (duel && guests.length !== 1 ? 'Дуэль — только для двоих' : (ready ? 'Готовы: ' + ready + ' из ' + Math.min(3, guests.length) : 'Можно начинать сразу — друзья попадут в матч с экрана итогов'));
+  } else {
+    const hp = net.people.get(net.hostLabel), mine = !!(net.mine && net.mine.rd === net.mid);
+    b.textContent = mine ? 'Готов ✓' : 'Готов к реваншу';
+    b.disabled = !hp;
+    hint.textContent = !hp ? 'Хозяин комнаты вышел' : (mine ? 'Ждём, когда ' + (cleanName(hp.n) || 'хозяин') + ' начнёт' : 'Реванш начнёт ' + (cleanName(hp.n) || 'хозяин комнаты'));
+  }
+}
+$('rematch').addEventListener('click', () => {
+  if (!net.room) return;
+  if (net.host){ netHostStart(); return; }
+  netPresence({ rd: net.mine && net.mine.rd === net.mid ? null : net.mid });
+  renderRematch();
+});
 
 // ---- the lobby screen
 function refreshOlBtn(){ $('olBtn').textContent = net.room ? (net.direct ? 'Комната · напрямую' : 'Комната ' + net.code.toUpperCase()) : 'С другом'; }
