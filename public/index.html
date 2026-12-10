@@ -2124,6 +2124,8 @@ const pkGeo = {
 };
 pkGeo.ring.rotateX(-PI / 2);
 function spawnPickup(item, x, y, z){
+  // dropped out at sea (from a boat): the waves carry it to the beach
+  if (!net.applying && Math.hypot(x, z) > edgeR(x, z) + 5 && !inOpenZone(x, z)){ const a = Math.atan2(z, x), r = edgeR(x, z) - 1 - Math.random() * 2; x = Math.cos(a) * r; z = Math.sin(a) * r; y = terrainH(x, z) + 0.6; }
   const g = new THREE.Group();
   let col = 0xffffff;
   if (item.t === 'w'){
@@ -2209,7 +2211,7 @@ function spawnCover(){
   while (made < 70 && tries++ < 900){
     const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * 215, x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (Math.hypot(x, z) > edgeR(x, z) - 18 || insideHouse(x, z, 4) || inOpenZone(x, z)) continue;
-    if (trees.some(t => t.alive && dxz(t.x, t.z, x, z) < 4) || rocks.some(k => k.alive && dxz(k.x, k.z, x, z) < 4) || TOWERS.some(t => dxz(t.x, t.z, x, z) < 7) || ZIPS.some(L => dxz(L.a.x, L.a.z, x, z) < 6 || dxz(L.b.x, L.b.z, x, z) < 6) || MACHINES.some(M => dxz(M.x, M.z, x, z) < 6)) continue;
+    if (trees.some(t => t.alive && dxz(t.x, t.z, x, z) < 4) || rocks.some(k => k.alive && dxz(k.x, k.z, x, z) < 4) || TOWERS.some(t => dxz(t.x, t.z, x, z) < 7) || ZIPS.some(L => dxz(L.a.x, L.a.z, x, z) < 6 || dxz(L.b.x, L.b.z, x, z) < 6) || MACHINES.some(M => dxz(M.x, M.z, x, z) < 6) || DOCKS.some(D => dxz(D.sx, D.sz, x, z) < 12)) continue;
     if (cover.cols.some(c => dxz((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2, x, z) < 12)) continue;
     const h0 = terrainH(x, z), alongX = Math.random() < 0.5;
     // keep to fairly flat ground so the block sits on it
@@ -2511,14 +2513,16 @@ function ceilingAt(x, z, fromY){
   return h;
 }
 function physics(ch, dt){
+  if (ch.ride){ rideSync(ch); return; }   // standing in a boat: it carries us
   if (ch.zip && zipStep(ch, dt)) return;   // riding a cable line
+  if (ch.ashore){ ch.vel.x = ch.ashore.x; ch.vel.z = ch.ashore.z; }
   const p = ch.pos;
   const nx = p.x + ch.vel.x * dt;
   if (blockedMove(p.x, p.z, nx, p.z, p.y)) ch.vel.x = 0; else p.x = nx;
   const nz = p.z + ch.vel.z * dt;
   if (blockedMove(p.x, p.z, p.x, nz, p.y)) ch.vel.z = 0; else p.z = nz;
   const r = Math.hypot(p.x, p.z), lim = edgeR(p.x, p.z) + 6;
-  if (r > lim && !inOpenZone(p.x, p.z)){ p.x *= lim / r; p.z *= lim / r; }
+  if (r > lim && !inOpenZone(p.x, p.z) && !ch.ashore){ p.x *= lim / r; p.z *= lim / r; }
   const prevY = p.y;
   if (ch.mode === 'sky') ch.vel.y = lerp(ch.vel.y, -34, 1 - Math.exp(-3 * dt));
   else if (ch.mode === 'glide') ch.vel.y = lerp(ch.vel.y, -7, 1 - Math.exp(-4 * dt));
@@ -2537,6 +2541,7 @@ function physics(ch, dt){
   }
   if (grounded && (ch.mode === 'sky' || ch.mode === 'glide')){ ch.mode = 'walk'; if (ch.isPlayer) burst(p.x, p.y + 0.1, p.z, 0xd9c79a, 10, 4, 0.18, 0.6, 6); }
   ch.onGround = grounded;
+  if (grounded) ch.ashore = null;
   if (ch.mode === 'sky' && p.y - terrainH(p.x, p.z) < 48){ ch.mode = 'glide'; if (ch.isPlayer) sfxGlider(); }
 }
 
@@ -3185,7 +3190,8 @@ const partnerOf = (c) => c.team == null ? null : CHARS.find(o => o !== c && o.al
 function canKnock(c){ if (!settings.duo || game.mode !== 'br' || c.team == null) return false; return CHARS.some(o => o !== c && o.alive && !o.isDecoy && o.team === c.team && o.mode !== 'down' && o.mode !== 'bus'); }
 function knockDown(c, att, wname){
   if (net.on && !net.applying) netEv('kd', [cid(c), cid(att), wname]);
-  if (c.vehicle) exitVehicle(c, true);
+  if (boatOf(c)){ if (c.isRemote || c.netPuppet){ if (c.ride) unride(c); else netUnseat(c); } else boatOff(c, 'place'); }   // wounded in a boat: washed up on the nearest beach
+  else if (c.vehicle) exitVehicle(c, true);
   c.mode = 'down'; c.hp = 100; c.sh = 0; c.downBy = att; c.downW = wname; c.useT = 0; c.reloadT = 0; c.grap = null; c.revive = null; c.aiming = false;
   if (c.target) c.target = null;
   for (const o of CHARS) if (o.revive && o.revive.tg === c) o.revive = null;
@@ -3380,6 +3386,7 @@ function kill(v, k, wname){
   if (net.on && !net.applying && game.mode === 'br') netEv('k', [cid(v), cid(k), wname]);
   v.alive = false; v.m.root.visible = false;
   if (v.vehicle){ v.vehicle.driver = null; v.vehicle = null; }
+  if (v.ride) unride(v);
   if (training.on){
     // sparring: no loot, no placement, the partner comes back in 3 seconds
     burst(v.pos.x, v.pos.y + 1, v.pos.z, 0x7fd8ff, 30, 6, 0.18, 0.9, 4); sfxPoof(v.pos.x, v.pos.y + 1, v.pos.z);
@@ -3655,17 +3662,18 @@ function updateVehCol(v){
   const c = v.col, T = v.T; removeCollider(c);
   const cs = Math.abs(Math.cos(v.yaw)), sn = Math.abs(Math.sin(v.yaw));
   const ex = cs * T.hw + sn * T.hl, ez = sn * T.hw + cs * T.hl;
-  c.minX = v.pos.x - ex; c.maxX = v.pos.x + ex; c.minZ = v.pos.z - ez; c.maxZ = v.pos.z + ez; c.minY = v.pos.y + 0.25; c.maxY = v.pos.y + T.h * 0.8;
+  c.minX = v.pos.x - ex; c.maxX = v.pos.x + ex; c.minZ = v.pos.z - ez; c.maxZ = v.pos.z + ez; c.minY = v.pos.y + 0.25; c.maxY = v.pos.y + (T.colTop || T.h * 0.8);
   addCollider(c);
 }
 function makeVehicle(type, x, z, yaw){
   const T = VT[type];
-  const m = type === 'quad' ? makeQuadMesh(pick(QUAD_COLS)) : makeTruckMesh(pick(TRUCK_COLS));
+  const m = type === 'quad' ? makeQuadMesh(pick(QUAD_COLS)) : (type === 'boat' ? makeBoatMesh(BOAT_COLS[DOCKS.findIndex(D => D.x === x && D.z === z) % BOAT_COLS.length] || BOAT_COLS[0]) : makeTruckMesh(pick(TRUCK_COLS)));
   m.hb = new THREE.Mesh(headGeo, beamMat); m.hb.position.set(0, 0.95, -T.hl); m.hb.visible = false; m.root.add(m.hb);
   const v = { type, T, m, pos: new V3(x, 0, z), vel: new V3(), yaw, speed: 0, vy: 0, gvy: 0, steer: 0, pitch: 0, roll: 0, hp: T.hp, alive: true, driver: null, onGround: true,
     col: { kind: 'veh' }, fxT: 0, reserved: null, runCd: new Map(), crashCd: 0, wheelRot: 0, slip: 0, sleepT: 0, noiseT: 0, lastAtt: null };
   v.col.ref = v;
-  v.pos.y = vehGround(v, x, z, 60);
+  if (T.boat){ v.pass = [null, null, null]; v.bobPh = (x * 0.37 + z * 0.11) % TAU; }
+  v.pos.y = T.boat ? BOAT_Y : vehGround(v, x, z, 60);
   updateVehCol(v); placeVehMesh(v);
   if (vehHit(v, x, z, 1e6, 1e6)){ removeVehicle(v); return null; }
   vehicles.push(v);
@@ -3673,7 +3681,7 @@ function makeVehicle(type, x, z, yaw){
 }
 function removeVehicle(v){ removeCollider(v.col); scene.remove(v.m.root); }
 function clearVehicles(){ for (const v of vehicles) removeVehicle(v); vehicles.length = 0; }
-function spawnVehicles(){ clearVehicles(); const all = settings.noBuild && game.mode === 'br'; for (const s of vehSpots) if (all || Math.random() < 0.8) makeVehicle(Math.random() < 0.6 ? 'quad' : 'truck', s.x, s.z, s.yaw); }
+function spawnVehicles(){ clearVehicles(); const all = settings.noBuild && game.mode === 'br'; for (const s of vehSpots) if (all || Math.random() < 0.8) makeVehicle(Math.random() < 0.6 ? 'quad' : 'truck', s.x, s.z, s.yaw); for (const D of DOCKS) makeVehicle('boat', D.x, D.z, D.yaw); }
 function placeVehMesh(v){
   const m = v.m;
   m.root.position.copy(v.pos); m.root.rotation.set(v.pitch, v.yaw, v.roll);
@@ -3682,7 +3690,7 @@ function placeVehMesh(v){
 }
 function nearestVehicle(ch, maxD){
   let best = null, bd = maxD;
-  for (const v of vehicles){ if (!v.alive || v.driver) continue; if (Math.abs(v.pos.y - ch.pos.y) > 2.5) continue; const d = dxz(v.pos.x, v.pos.z, ch.pos.x, ch.pos.z) - v.T.hw; if (d < bd){ bd = d; best = v; } }
+  for (const v of vehicles){ if (!v.alive || v.driver || (v.T.boat && !boatAllies(v, ch))) continue; if (Math.abs(v.pos.y - ch.pos.y) > (v.T.boat ? 2.6 : 2.5)) continue; const d = dxz(v.pos.x, v.pos.z, ch.pos.x, ch.pos.z) - v.T.hw; if (d < bd){ bd = d; best = v; } }
   return best;
 }
 function charFits(x, y, z){
@@ -3692,13 +3700,15 @@ function charFits(x, y, z){
 }
 function enterVehicle(ch, v){
   if (!v || !v.alive || v.driver || !ch.alive) return false;
+  if (ch.ride) unride(ch);   // a rider taking the wheel
   v.driver = ch; ch.vehicle = v; ch.mode = 'drive'; v.reserved = null; v.sleepT = 0;
-  ch.vel.set(0, 0, 0); ch.reloadT = 0; ch.useT = 0; ch.aiming = false;
-  if (ch.isPlayer){ buildMode = false; showGhost(null); sfxDoor(true); }
+  ch.vel.set(0, 0, 0); ch.reloadT = 0; ch.useT = 0; ch.aiming = false; ch.zip = null; ch.grap = null;
+  if (ch.isPlayer){ buildMode = false; showGhost(null); shopClose(); if (v.T.boat) sfxBoard(v.pos.x, v.pos.y + 1, v.pos.z, true); else sfxDoor(true); }
   return true;
 }
 function exitVehicle(ch, eject){
   const v = ch.vehicle; if (!v) return;
+  if (v.T.boat){ boatOff(ch, eject ? 'throw' : false); return; }
   v.driver = null; ch.vehicle = null; ch.mode = 'walk'; ch.onGround = false; v.m.hb.visible = false;
   const T = v.T, fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), rx = -fz, rz = fx;
   let px = v.pos.x, py = v.pos.y + T.h + 0.2, pz = v.pos.z;
@@ -3728,6 +3738,7 @@ function explodeVehicle(v, att){
   sfxExplosion(p.x, p.y + 1, p.z);
   lightFlash(p.x, p.y + 1.5, p.z, 7, 30, 0.45);
   if (v.driver){ const d = v.driver; if (!d.isRemote && !d.netPuppet) exitVehicle(d, true); else { v.driver = null; d.vehicle = null; v.netDriven = false; } }
+  if (v.pass) for (const c of v.pass) if (c){ if (!c.isRemote && !c.netPuppet) boatOff(c, 'throw'); else unride(c); }
   if (visual) return;
   for (const ch of CHARS){
     if (!ch.alive || ch.mode === 'bus') continue;
@@ -3739,6 +3750,7 @@ function explodeVehicle(v, att){
 }
 function updateVehicle(v, dt){
   if (!v.alive) return;
+  if (v.T.boat){ updateBoat(v, dt); return; }
   const T = v.T, d = v.driver;
   if (!d && v.onGround && Math.abs(v.speed) < 0.05 && v.vel.lengthSq() < 0.01){
     v.speed = 0; v.vel.set(0, 0, 0);
@@ -3864,6 +3876,262 @@ function rayVeh(ox, oy, oz, dx, dy, dz, v, maxT){
   const rx = ox - v.pos.x, rz = oz - v.pos.z;
   _vb.minX = -v.T.hw; _vb.maxX = v.T.hw; _vb.minZ = -v.T.hl; _vb.maxZ = v.T.hl; _vb.minY = v.pos.y + 0.25; _vb.maxY = v.pos.y + v.T.h * v.T.boxTop;
   return rayAABB(rx * c - rz * s, oy, rx * s + rz * c, dx * c - dz * s, dy, dx * s + dz * c, _vb, maxT);
+}
+
+/* =================== boats ===================
+   Seven moorings round the coast, a motorboat at each. A boat is a vehicle like the cars (the same seat online, health
+   and explosion), but it floats on the ring of sea round the island: not into the shallows, not far out. The driver
+   steers; up to three teammates stand in the back and shoot. You step off only where land or a pier is a few metres
+   away; a boat that blows up at sea throws everyone aboard ashore. */
+const WATER_Y = -1.3, BOAT_Y = WATER_Y - 0.45, SEA_MAX = 40;
+VT.boat = { name: 'Катер', boat: true, hp: 420, max: 29, accel: 11, rev: 6, turn: 1.45, hw: 1.1, hl: 2.7, h: 2.2, colTop: 1.05, cam: 9.5, smash: 99, ram: 0, circles: [-1.7, 0, 1.6], cr: 1.12, idle: 46, rpm: 3.8, boxTop: 0.48 };
+const BOAT_COLS = [0xe63946, 0x2a9d8f, 0xf4a261, 0x3a86ff, 0xf2f0ea, 0xffd166, 0x8338ec];
+const DOCKS = [];
+function seaOk(x, z){ return terrainH(x, z) < WATER_Y - 0.6 && Math.hypot(x, z) < edgeR(x, z) + SEA_MAX; }
+function boatFits(x, z, yaw){ const fx = -Math.sin(yaw), fz = -Math.cos(yaw); return seaOk(x, z) && seaOk(x + fx * 2.6, z + fz * 2.6) && seaOk(x - fx * 2.4, z - fz * 2.4); }
+// a point of the beach straight in from the sea: loot that would sink, people thrown ashore
+function shorePt(x, z, inset){ const a = Math.atan2(z, x), r = edgeR(x, z) - (inset == null ? 1 : inset); return { x: Math.cos(a) * r, z: Math.sin(a) * r }; }
+const atSea = (x, z) => Math.hypot(x, z) > edgeR(x, z) + 5 && !inOpenZone(x, z);
+(function buildDocks(){
+  const deck = lam(0x8a6a48), post = lam(0x5b4636), bol = lam(0x7a5230), lampM = basic(0xffe9a0, 1);
+  const add = (a0, name) => {
+    for (let k = 0; k < 17; k++){
+      const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.025, ca = Math.cos(a), sa = Math.sin(a), e = edgeR(ca, sa);
+      // the pier runs along the axis closest to straight out to sea, from the sand to water deep enough to moor
+      const ux = Math.abs(ca) >= Math.abs(sa) ? Math.sign(ca) : 0, uz = ux ? 0 : Math.sign(sa), px = -uz, pz = ux;
+      const sx = ca * (e - 4), sz = sa * (e - 4), h0 = terrainH(sx, sz);
+      if (h0 > 0.25 || h0 < -0.25 || insideHouse(sx, sz, 4)) continue;
+      let L = 2; while (L < 28 && terrainH(sx + ux * L, sz + uz * L) > WATER_Y - 1.1) L += 0.5;
+      if (L >= 28) continue;
+      const len = L + 3.5, top = Math.max(0.3, h0 + 0.3), yaw = Math.atan2(-ux, -uz);
+      let side = 0, bx = 0, bz = 0;
+      for (const s of [1, -1]){ bx = sx + ux * (len - 2.9) + px * s * 2.8; bz = sz + uz * (len - 2.9) + pz * s * 2.8; if (boatFits(bx, bz, yaw)){ side = s; break; } }
+      if (!side) continue;
+      const ex = sx + ux * len, ez = sz + uz * len;
+      const x0 = Math.min(sx - ux, ex) - (ux ? 0 : 1.3), x1 = Math.max(sx - ux, ex) + (ux ? 0 : 1.3);
+      const z0 = Math.min(sz - uz, ez) - (uz ? 0 : 1.3), z1 = Math.max(sz - uz, ez) + (uz ? 0 : 1.3);
+      addBox(x0, x1, top - 0.3, top, z0, z1, deck);
+      for (let d = 1.5; d <= len; d += 3) for (const s of [-1.15, 1.15]){ const x = sx + ux * d + px * s, z = sz + uz * d + pz * s; addBox(x - 0.15, x + 0.15, -7, top - 0.3, z - 0.15, z + 0.15, post); }
+      for (const s of [-0.9, 0.9]){ const x = ex - ux * 0.6 + px * s, z = ez - uz * 0.6 + pz * s; addBox(x - 0.18, x + 0.18, top, top + 0.45, z - 0.18, z + 0.18, bol); }
+      const lp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.6, 0.12), post); lp.position.set(ex - ux * 1.2 - px * side * 1.05, top + 1.3, ez - uz * 1.2 - pz * side * 1.05); scene.add(lp);
+      const lt = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 0.36), lampM); lt.position.set(lp.position.x, top + 2.7, lp.position.z); scene.add(lt);
+      OPEN_ZONES.push([x0, z0, x1, z1]); houseRects.push([x0, z0, x1, z1]);
+      DOCKS.push({ name, a: Math.atan2(bz, bx), x: bx, z: bz, yaw, sx, sz, zone: [x0, z0, x1, z1], reach: Math.max(Math.hypot(ex, ez), Math.hypot(bx, bz) + 3) });
+      return;
+    }
+  };
+  add(0.70, 'Тихая Гавань'); add(-0.40, 'Старая Ферма'); add(-1.95, 'Сосновка'); add(-2.72, 'Каменный Форт'); add(2.55, 'Ржавый Завод'); add(1.72, 'Южный пляж');
+  // the lighthouse already has a pier: the boat lies off the end of its T
+  DOCKS.push({ name: 'Маячный мыс', a: Math.atan2(-232.2, 120), x: 120, z: -232.2, yaw: -PI / 2, sx: 120, sz: -199, zone: OPEN_ZONES[0], reach: 266 });
+})();
+// a ring of buoys marks how far out the boats may go
+(function buoys(){
+  const n = 76, body = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.34, 0.46, 1.1, 8), lam(0xe63946), n), cap = new THREE.InstancedMesh(new THREE.ConeGeometry(0.3, 0.6, 8), lam(0xf2f0ea), n), M = new THREE.Matrix4();
+  for (let i = 0; i < n; i++){
+    const a = i / n * TAU, ca = Math.cos(a), sa = Math.sin(a), r = edgeR(ca, sa) + SEA_MAX - 1.5, x = ca * r, z = sa * r;
+    M.makeTranslation(x, WATER_Y + 0.2, z); body.setMatrixAt(i, M); M.makeTranslation(x, WATER_Y + 1.05, z); cap.setMatrixAt(i, M);
+  }
+  scene.add(body, cap);
+})();
+function routeR(a){
+  const ca = Math.cos(a), sa = Math.sin(a), e = edgeR(ca, sa);
+  let r = e + 16; for (const D of DOCKS) if (Math.abs(angDiff(a, D.a)) < 0.1) r = Math.max(r, D.reach + 6);
+  return Math.min(r, e + SEA_MAX - 4);
+}
+function makeBoatMesh(col){
+  const root = new THREE.Group(); root.rotation.order = 'YXZ';
+  const M = lam(col), white = lam(0xf2f0ea), dark = lam(0x23272e), wood = lam(0xb98c5a), red = lam(0xc0392b);
+  vbox(root, 2.2, 0.45, 4.4, M, 0, 0.325, 0.3);                         // bottom, up to the deck
+  vbox(root, 2.0, 0.06, 4.2, wood, 0, 0.58, 0.35);                      // deck boards
+  for (const s of [-1, 1]){ vbox(root, 0.12, 0.47, 4.4, M, s * 1.04, 0.785, 0.3); vbox(root, 0.18, 0.07, 4.4, white, s * 1.04, 1.05, 0.3); }
+  vbox(root, 2.2, 0.47, 0.12, M, 0, 0.785, 2.44);                       // transom
+  vbox(root, 1.7, 0.9, 1.0, M, 0, 0.6, -2.4); vbox(root, 1.0, 0.72, 0.6, M, 0, 0.66, -3.0);   // bow
+  vbox(root, 1.74, 0.08, 1.04, white, 0, 1.08, -2.4);
+  vbox(root, 2.24, 0.09, 4.44, red, 0, 0.5, 0.3);                       // the waterline stripe
+  vbox(root, 0.85, 0.62, 0.5, white, 0, 0.9, -0.75);                    // console
+  vbox(root, 1.5, 0.46, 0.06, GLASS, 0, 1.42, -0.98);                   // windscreen
+  vbox(root, 0.6, 0.34, 0.55, dark, 0, 0.75, 0.15);                     // driver's seat
+  vbox(root, 0.36, 0.06, 0.36, dark, 0, 1.24, -0.52);                   // wheel
+  vbox(root, 1.9, 0.3, 0.4, wood, 0, 0.73, 2.1);                        // stern bench
+  vbox(root, 0.48, 0.85, 0.44, dark, 0, 1.0, 2.72); vbox(root, 0.56, 0.42, 0.62, M, 0, 1.55, 2.74); vbox(root, 0.12, 0.8, 0.12, dark, 0, 0.3, 2.76);   // the outboard
+  const seat = new THREE.Object3D(); seat.position.set(0, 0.925 - 0.86, 0.15); root.add(seat);
+  const seats = [[0, 0.61, -1.65], [-0.55, 0.61, 1.35], [0.55, 0.61, 1.35]].map(([x, y, z]) => { const o = new THREE.Object3D(); o.position.set(x, y, z); root.add(o); return o; });
+  scene.add(root);
+  return { root, seat, seats, front: [], hubs: [], wheelR: 1 };
+}
+// standing room ashore (or on a pier) close to the boat: where you step off and where you walk to get in
+function boatLand(v){
+  if (v._blT === game.time) return v._bl;
+  if (v._blT > game.time - 0.25 && Math.abs(v._blX - v.pos.x) + Math.abs(v._blZ - v.pos.z) < 0.5) return v._bl;
+  v._blT = game.time; v._blX = v.pos.x; v._blZ = v.pos.z; v._bl = null;
+  for (let r = 2; r <= 8.1; r += 1.5){
+    for (let k = 0; k < 16; k++){
+      const a = k / 16 * TAU, x = v.pos.x + Math.cos(a) * r, z = v.pos.z + Math.sin(a) * r;
+      if (Math.hypot(x, z) > edgeR(x, z) + 5.5 && !inOpenZone(x, z)) continue;
+      if (vehicles.some(o => o.alive && o.T.boat && x > o.col.minX - 0.45 && x < o.col.maxX + 0.45 && z > o.col.minZ - 0.45 && z < o.col.maxZ + 0.45)) continue;   // not onto a boat's own deck
+      const y = supportHeight(x, z, v.pos.y + 3.2);
+      if (y < WATER_Y - 0.9 || y > v.pos.y + 3.4 || !charFits(x, y, z)) continue;
+      v._bl = { x, y, z }; return v._bl;
+    }
+  }
+  return null;
+}
+// where a person on foot should head for to get in: onto the pier first if the boat lies off one
+function boatWalkPt(ch, v){
+  const bp = boatLand(v); if (!bp) return null;
+  if (inOpenZone(bp.x, bp.z) && !inOpenZone(ch.pos.x, ch.pos.z)){
+    const D = DOCKS.find(D => bp.x > D.zone[0] && bp.x < D.zone[2] && bp.z > D.zone[1] && bp.z < D.zone[3]);
+    if (D && dxz(D.sx, D.sz, ch.pos.x, ch.pos.z) > 1.5) return { x: D.sx, z: D.sz };
+  }
+  return bp;
+}
+const boatOf = (c) => c.ride || (c.vehicle && c.vehicle.T.boat ? c.vehicle : null);
+const boatAllies = (v, ch) => !(v.driver && v.driver !== ch && !ally(v.driver, ch)) && !v.pass.some(o => o && o !== ch && !ally(o, ch));
+function sfxBoard(x, y, z, mine){ const o = srcOpts(x, y, z, 40, mine); if (!o) return; sNoise(700, 1, 0.14, 0.25 * SP.vol, 'lowpass', o); sTone(140, 90, 0.1, 0.2 * SP.vol, 'sine', o); }
+function rideSync(ch){ const v = ch.ride; v.m.seats[ch.rideSeat].getWorldPosition(ch.pos); ch.vel.set(0, 0, 0); ch.onGround = true; }
+function rideOn(ch, v, i){
+  if (!v || !v.alive || !v.T.boat) return false;
+  if (!(i >= 0) || v.pass[i]) i = v.pass.indexOf(null);
+  if (i < 0) return false;
+  if (ch.ride) unride(ch);
+  v.pass[i] = ch; ch.ride = v; ch.rideSeat = i; ch.mode = 'walk'; ch.zip = null; ch.grap = null; ch.revive = null; ch.call = null;
+  if (ch.isPlayer){ buildMode = false; showGhost(null); shopClose(); }
+  sfxBoard(v.pos.x, v.pos.y + 1, v.pos.z, ch.isPlayer);
+  rideSync(ch);
+  return true;
+}
+function unride(ch){ const v = ch.ride; if (!v) return; if (v.pass[ch.rideSeat] === ch) v.pass[ch.rideSeat] = null; ch.ride = null; }
+// step off (the driver or a rider). force 'throw': no land in reach, so fly ashore; 'place': put down on the beach
+function boatOff(ch, force){
+  const v = boatOf(ch); if (!v) return true;
+  const sp = boatLand(v);
+  if (!sp && !force) return false;
+  if (ch.vehicle === v){ v.driver = null; ch.vehicle = null; v.m.hb.visible = false; } else unride(ch);
+  ch.mode = 'walk'; ch.onGround = false;
+  if (sp){ ch.pos.set(sp.x, sp.y + 0.05, sp.z); ch.vel.set(v.vel.x * 0.3, 2, v.vel.z * 0.3); }
+  else if (force === 'place'){ const s = shorePt(ch.pos.x, ch.pos.z, 2); ch.pos.set(s.x, supportHeight(s.x, s.z, terrainH(s.x, s.z) + 2) + 0.05, s.z); ch.vel.set(0, 0, 0); }
+  else throwAshore(ch);
+  sfxBoard(ch.pos.x, ch.pos.y + 1, ch.pos.z, ch.isPlayer);
+  return true;
+}
+function throwAshore(ch){
+  const s = shorePt(ch.pos.x, ch.pos.z, 2), T = 1.7;
+  ch.pos.y = Math.max(ch.pos.y, WATER_Y + 0.3);
+  ch.vel.set((s.x - ch.pos.x) / T, (terrainH(s.x, s.z) - ch.pos.y) / T + GRAV * T / 2, (s.z - ch.pos.z) / T);
+  ch.onGround = false; ch.ashore = { x: ch.vel.x, z: ch.vel.z };   // the flight keeps its course whatever the controls say
+  burst(ch.pos.x, WATER_Y + 0.2, ch.pos.z, 0xeef8ff, 16, 5, 0.25, 0.8, 9);
+  if (ch.isPlayer) centerMsg('', 'Катер разбит — тебя выбросило на берег', 1.8);
+}
+function updateBoat(v, dt){
+  const T = v.T, d = v.driver;
+  let thr = 0, st = 0;
+  if (d){
+    if (d.isPlayer){ if (game.state === 'play' && !game.paused){ const ax = inputAxes(); thr = ax.f; st = -ax.s; } }
+    else { thr = d.drvThr || 0; st = d.drvSteer || 0; }
+  }
+  const moving = !!d || Math.abs(v.speed) > 0.05 || v.vel.lengthSq() > 0.01;
+  if (moving){
+    if (v.crashCd > 0) v.crashCd -= dt;
+    if (thr > 0) v.speed += T.accel * (v.speed < -0.5 ? 2 : 1 - 0.65 * Math.max(0, v.speed) / T.max) * thr * dt;
+    else if (thr < 0) v.speed += (v.speed > 0.5 ? -T.accel * 1.4 : -T.accel * 0.5) * -thr * dt;
+    else v.speed -= Math.sign(v.speed) * Math.min(Math.abs(v.speed), 2.4 * dt);   // no brakes on water: it coasts
+    v.speed = clamp(v.speed, -T.rev, T.max);
+    v.steer = lerp(v.steer, st, 1 - Math.exp(-5 * dt));
+    const sp = Math.abs(v.speed), oyaw = v.yaw;
+    if (sp > 0.4 || thr) v.yaw += v.steer * T.turn * (0.3 + 0.7 * clamp(sp / 9, 0, 1)) * (v.speed < -0.2 ? -1 : 1) * dt;
+    if (!boatFits(v.pos.x, v.pos.z, v.yaw)) v.yaw = oyaw;   // the bow would swing onto the sand
+    const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), kk = 1 - Math.exp(-2.4 * dt);   // little grip: it slides through turns
+    v.vel.x += (fx * v.speed - v.vel.x) * kk; v.vel.z += (fz * v.speed - v.vel.z) * kk;
+    const ox = v.pos.x, oz = v.pos.z, imp = Math.hypot(v.vel.x, v.vel.z);
+    let nx = ox + v.vel.x * dt, nz = oz + v.vel.z * dt;
+    const bad = (x, z) => !boatFits(x, z, v.yaw) || !!vehHit(v, x, z, ox, oz);
+    if (bad(nx, nz)){
+      if (!bad(nx, oz)){ nz = oz; v.vel.z *= 0.3; v.speed *= 0.85; }
+      else if (!bad(ox, nz)){ nx = ox; v.vel.x *= 0.3; v.speed *= 0.85; }
+      else { nx = ox; nz = oz; v.speed *= -0.2; v.vel.multiplyScalar(-0.2); }
+      if (d && d.isPlayer && game.time > (v.msgT || 0) && Math.hypot(v.pos.x, v.pos.z) > edgeR(v.pos.x, v.pos.z) + SEA_MAX - 7){ v.msgT = game.time + 3; centerMsg('', 'За буйками открытое море — катер туда не пойдёт', 1.6); }
+      if (imp > 9 && v.crashCd <= 0){
+        v.crashCd = 0.6;
+        sfxCrash(v.pos.x, v.pos.y + 1, v.pos.z, imp, d && d.isPlayer);
+        burst(v.pos.x + fx * 2.6, WATER_Y + 0.3, v.pos.z + fz * 2.6, 0xeef8ff, 14, 5, 0.25, 0.7, 9);
+        damageVehicle(v, (imp - 7) * 3, null);
+        if (!v.alive) return;
+      }
+    }
+    v.pos.x = nx; v.pos.z = nz;
+    // spray: a plume off the stern, sheets off the bow when fast
+    v.fxT2 = (v.fxT2 || 0) - dt;
+    if (sp > 3 && v.fxT2 <= 0){
+      v.fxT2 = 0.05;
+      burst(v.pos.x - fx * 3, WATER_Y + 0.15, v.pos.z - fz * 3, 0xeef8ff, 2, 1.5 + sp * 0.08, 0.22, 0.6, 8);
+      if (sp > 12){ const rx = -fz, rz = fx; for (const s of [-1, 1]) burst(v.pos.x + fx * 2 + rx * s * 1.15, WATER_Y + 0.2, v.pos.z + fz * 2 + rz * s * 1.15, 0xffffff, 1, 2.5, 0.2, 0.45, 9); }
+    }
+    if (d){ v.noiseT -= dt; if (v.noiseT <= 0 && sp > 3){ v.noiseT = 0.6; emitNoise(v.pos.x, v.pos.z, 50, d); } }
+  }
+  // riding the swell: bob, lift the bow with speed, lean into turns
+  const t = game.time + (v.bobPh || 0), q = clamp(v.speed / T.max, 0, 1);
+  v.pos.y = BOAT_Y + Math.sin(t * 1.6) * 0.05 * (1 - q * 0.5);
+  v.pitch = 0.1 * q + Math.sin(t * 1.25) * 0.025;
+  v.roll = -v.steer * 0.13 * q + Math.sin(t * 1.05 + 1) * 0.03;
+  v.slip = 0; v.onGround = true; v.vy = 0;
+  if (moving) updateVehCol(v);
+  placeVehMesh(v);
+  v.m.hb.visible = !!d && skyNow.night > 0.4;
+  if (d){ v.m.seat.getWorldPosition(d.pos); d.vel.copy(v.vel); if (!d.isPlayer) d.yaw = v.yaw; }
+  for (const c of v.pass) if (c) rideSync(c);
+  vehSmoke(v, dt);
+}
+// a bot with a long trip to somewhere near the coast and a free boat a short walk away takes the boat
+function botBoatThink(b){
+  if (b.mode !== 'walk' || b.ride || b.zip || b.target || b.carGoal || b.isMate || game.time < (b.boatCheckT || 0)) return;
+  b.boatCheckT = game.time + 3;
+  let best = null, bd = 90;
+  for (const v of vehicles){
+    if (!v.alive || !v.T.boat || v.driver || v.pass.some(Boolean) || (v.reserved && v.reserved !== b && v.reserved.alive) || v.hp < v.T.hp * 0.35) continue;
+    const d = dxz(v.pos.x, v.pos.z, b.pos.x, b.pos.z); if (d < bd){ bd = d; best = v; }
+  }
+  if (!best || !boatLand(best)) return;
+  // seconds saved against walking: the walk to the boat, the trip round the coast, the walk up from the beach
+  const ab = Math.atan2(best.pos.z, best.pos.x), R = edgeR(best.pos.x, best.pos.z) + 16;
+  const gain = (g) => { const gap = Math.max(0, edgeR(g.x, g.z) + 4 - Math.hypot(g.x, g.z)); return dxz(g.x, g.z, b.pos.x, b.pos.z) / RUN - (bd / RUN + Math.abs(angDiff(ab, Math.atan2(g.z, g.x))) * R / 24 + 4 + gap / RUN); };
+  if (!(b.goal && gain(b.goal) > 8)){
+    // or a trip: a bot roaming near a mooring now and then sails off to another district on the coast
+    if (b.goalType !== 'roam' || Math.random() > 0.5) return;
+    const inland = (D) => { const k = (Math.hypot(D.sx, D.sz) - 14) / Math.hypot(D.sx, D.sz); return { x: D.sx * k, z: D.sz * k }; };
+    const opts = DOCKS.filter(D => dxz(D.sx, D.sz, storm.cx, storm.cz) < storm.r - 25 && gain(inland(D)) > 5);   // the coast is safe only early on
+    if (!opts.length) return;
+    b.goal = inland(pick(opts)); b.goalType = 'roam';
+  }
+  b.carGoal = best; best.reserved = b; b.carUntil = game.time + 25; b.boatT = 0; b.boatShift = 0; b.arrT = 0;
+}
+// driving a boat: round the island on a ring off the shore, then straight in toward the goal and off
+function botBoatDrive(b, dt){
+  const v = b.vehicle; b.yaw = v.yaw; b.pitch = 0;
+  b.boatT = (b.boatT || 0) + dt;
+  const g = b.goal, land = boatLand(v), ab = Math.atan2(v.pos.z, v.pos.x);
+  const ag = (g ? Math.atan2(g.z, g.x) : ab) + (b.boatShift || 0), da = angDiff(ab, ag), arrived = Math.abs(da) < 0.14;
+  const fight = b.target && b.target.alive && b.visible && b.boatT > 4;
+  if (land && (!g || arrived || fight || v.hp < v.T.hp * 0.3 || b.boatT > 75)){ b.boatT = 0; b.boatShift = 0; exitVehicle(b, false); return; }
+  if (arrived){ b.arrT = (b.arrT || 0) + dt; if (b.arrT > 10){ b.arrT = 0; b.boatShift = (b.boatShift || 0) + (Math.random() < 0.5 ? -0.2 : 0.2); } }   // a cliff there: try along the coast
+  else b.arrT = 0;
+  let tx, tz;
+  if (arrived){ const s = shorePt(Math.cos(ag), Math.sin(ag), -3); tx = s.x; tz = s.z; }
+  else { const ta = ab + Math.sign(da) * Math.min(Math.abs(da), 0.22), rr = routeR(ta); tx = Math.cos(ta) * rr; tz = Math.sin(ta) * rr; }
+  const diff = angDiff(v.yaw, Math.atan2(-(tx - v.pos.x), -(tz - v.pos.z)));
+  const thr = Math.abs(diff) > 1.4 ? 0.35 : (arrived ? clamp(dxz(tx, tz, v.pos.x, v.pos.z) / 30, 0.25, 0.7) : 1);   // ease in to the beach
+  if (b.revT > 0){ b.revT -= dt; b.drvThr = -1; b.drvSteer = diff >= 0 ? -1 : 1; return; }
+  if (Math.abs(v.speed) < 1.2 && thr > 0.3){
+    b.drvStuck += dt;
+    if (b.drvStuck > 1.5){ b.drvStuck = 0; b.revT = 1.3; if (++b.drvStuckN > 5){ b.drvStuckN = 0; if (land){ exitVehicle(b, false); return; } b.boatShift = (b.boatShift || 0) + 0.2; } }
+  } else { b.drvStuck = 0; if (Math.abs(v.speed) > 8) b.drvStuckN = 0; }
+  b.drvThr = thr; b.drvSteer = clamp(diff * 2, -1, 1);
+}
+// a bot standing in a boat: looks out and shoots, never walks or builds
+function botRide(b, dt){
+  b.thinkT -= dt; if (b.thinkT <= 0){ b.thinkT = 0.25; botThink(b); }
+  if (!b.ride) return;
+  b.buildCd = Math.max(b.buildCd, 0.5); b.rampCd = Math.max(b.rampCd, 0.5); b.climbT = 0; b.carGoal = null;
+  botAct(b, dt);
 }
 
 /* =================== projectiles, explosions, smoke, hook, crates, airdrops =================== */
@@ -4808,20 +5076,21 @@ function botThink(b){
     }
   }
   // long trip ahead and a free car nearby: go take it
-  if (b.mode === 'walk' && !b.target && !b.carGoal && game.time > b.carCheckT && b.goal && dxz(b.goal.x, b.goal.z, b.pos.x, b.pos.z) > 80){
+  if (b.mode === 'walk' && !b.ride && !b.target && !b.carGoal && game.time > b.carCheckT && b.goal && dxz(b.goal.x, b.goal.z, b.pos.x, b.pos.z) > 80){
     b.carCheckT = game.time + 2;
     let best = null, bd = 35;
     for (const v of vehicles){
-      if (!v.alive || v.driver || (v.reserved && v.reserved !== b && v.reserved.alive)) continue;
+      if (!v.alive || v.driver || v.T.boat || (v.reserved && v.reserved !== b && v.reserved.alive)) continue;
       const d = dxz(v.pos.x, v.pos.z, b.pos.x, b.pos.z);
       if (d < bd && Math.abs(v.pos.y - b.pos.y) < 3 && v.hp > v.T.hp * 0.3){ bd = d; best = v; }
     }
     if (best){ b.carGoal = best; best.reserved = b; b.carUntil = game.time + 15; }
   }
-  if (b.carGoal && (b.target || !b.carGoal.alive || b.carGoal.driver || game.time > b.carUntil || b.mode !== 'walk')){ if (b.carGoal.reserved === b) b.carGoal.reserved = null; b.carGoal = null; }
+  if (!b.ride) botBoatThink(b);
+  if (b.carGoal && (b.target || !b.carGoal.alive || b.carGoal.driver || game.time > b.carUntil || b.mode !== 'walk' || b.ride || (b.carGoal.T.boat && b.carGoal.pass.some(Boolean)))){ if (b.carGoal.reserved === b) b.carGoal.reserved = null; b.carGoal = null; }
   if (b.isMate) mateThink(b);
   else if (b.partner) pairThink(b);
-  if (!b.zip){ botShopThink(b); botZipThink(b); }
+  if (!b.zip && !b.ride){ botShopThink(b); botZipThink(b); }
 }
 function botAct(b, dt){
   let wx = 0, wz = 0, spd = RUN * 0.92;
@@ -4929,9 +5198,10 @@ function botAct(b, dt){
     b.target = null; b.aiming = false; b.trackT = 0;
     if (b.useT > 0){ wx = 0; wz = 0; }
     else if (b.carGoal){
-      const v = b.carGoal, d = dxz(v.pos.x, v.pos.z, b.pos.x, b.pos.z);
-      if (d < v.T.hw + 1.7){ b.carGoal = null; if (enterVehicle(b, v)) return; }
-      else { const nt = navGo(b, v.pos.x, v.pos.z); const nx = nt.x - b.pos.x, nz = nt.z - b.pos.z, nl = Math.hypot(nx, nz) || 1; wx = nx / nl; wz = nz / nl; }
+      const v = b.carGoal, d = dxz(v.pos.x, v.pos.z, b.pos.x, b.pos.z), wp = v.T.boat ? boatWalkPt(b, v) : v.pos;
+      if (!wp) b.carGoal = null;
+      else if (d < v.T.hw + 1.7){ b.carGoal = null; if (enterVehicle(b, v)) return; }
+      else { const nt = navGo(b, wp.x, wp.z); const nx = nt.x - b.pos.x, nz = nt.z - b.pos.z, nl = Math.hypot(nx, nz) || 1; wx = nx / nl; wz = nz / nl; }
     }
     else if (b.goal){
       const d = dxz(b.goal.x, b.goal.z, b.pos.x, b.pos.z);
@@ -4997,6 +5267,7 @@ function updateBot(b, dt){
   if (b.mode === 'down'){ downedBot(b, dt); return; }
   if (b.revive){ if (reviveTick(b, dt)) return; }
   if (b.zip){ b.thinkT -= dt; if (b.thinkT <= 0){ b.thinkT = 0.3; botThink(b); } b.aiming = false; return; }   // riding a cable line: physics moves it
+  if (b.ride){ botRide(b, dt); return; }   // standing in a boat
   if (b.call && b.mode === 'walk'){   // calling the airship at a tower: stand still, but keep an eye out (a close enemy calls it off)
     b.thinkT -= dt; if (b.thinkT <= 0){ b.thinkT = 0.3; botThink(b); }
     const k = 1 - Math.exp(-10 * dt); b.vel.x -= b.vel.x * k; b.vel.z -= b.vel.z * k; b.aiming = false; return;
@@ -5019,6 +5290,7 @@ function updateBot(b, dt){
 function botDrive(b, dt){
   const v = b.vehicle;
   if (!v || !v.alive){ b.mode = 'walk'; b.vehicle = null; return; }
+  if (v.T.boat){ botBoatDrive(b, dt); return; }
   b.yaw = v.yaw; b.pitch = 0;
   const T = b.target;
   let gx, gz, ram = false;
@@ -5094,6 +5366,12 @@ function pairThink(b){
 }
 function mateThink(b){
   const p = player; if (!p || b.mode !== 'walk') return;
+  // in a boat the player isn't in (any more): step off, or take the empty wheel and head for them
+  if (b.ride && b.ride !== (p.alive ? boatOf(p) : null)){
+    if (!boatOff(b, false)){ const v = b.ride; if (!v.driver && enterVehicle(b, v) && p.alive){ b.goal = { x: p.pos.x, z: p.pos.z }; b.goalType = 'follow'; } return; }
+    b.goal = null;
+  }
+  if (b.ride) return;   // riding along with the player: nothing else to plan
   if (!p.alive){ mateTokenThink(b); return; }   // after the player is out the companion plays on its own, and brings the token back if there is one
   b.flee = null; b.invest = null;   // a companion never runs off on its own
   const d = dxz(b.pos.x, b.pos.z, p.pos.x, p.pos.z);
@@ -5101,6 +5379,13 @@ function mateThink(b){
     // help first, unless an enemy is right on top of us
     if (!(b.target && b.visible && b.pos.distanceTo(b.target.pos) < 12)){ b.target = null; b.visible = false; b.goal = { x: p.pos.x, z: p.pos.z }; b.goalType = 'revive'; b.lootTarget = null; b.lootCrate = null; b.carGoal = null; }
     return;
+  }
+  // boats: hop into the player's
+  const pb = boatOf(p);
+  if (pb && !(b.target && b.visible && b.pos.distanceTo(b.target.pos) < 15)){
+    if (dxz(pb.pos.x, pb.pos.z, b.pos.x, b.pos.z) - pb.T.hw < 2.6 && Math.abs(pb.pos.y - b.pos.y) < 2.6 && rideOn(b, pb, -1)) return;
+    const wp = boatWalkPt(b, pb);
+    if (wp){ b.target = null; b.visible = false; b.goal = { x: wp.x, z: wp.z }; b.goalType = 'follow'; b.lootTarget = null; b.lootCrate = null; b.carGoal = null; return; }
   }
   if (b.target && d > 45){ b.target = null; b.visible = false; }   // too far from the player: regroup
   if (b.target && b.visible) return;
@@ -5337,8 +5622,10 @@ function duoTick(dt){
     } else m.shareT = game.time + 3;
   }
   // a companion left far behind (you drove off, say) catches up out of sight
-  if (m.mode === 'walk' && (p.mode === 'walk' || p.mode === 'drive') && !(m.target && m.visible) && game.time > m.tpT && dxz(m.pos.x, m.pos.z, p.pos.x, p.pos.z) > 110){
+  if (m.mode === 'walk' && !m.ride && (p.mode === 'walk' || p.mode === 'drive') && !(m.target && m.visible) && game.time > m.tpT && dxz(m.pos.x, m.pos.z, p.pos.x, p.pos.z) > 110){
     m.tpT = game.time + 15;
+    const pb = boatOf(p);
+    if (pb){ if (rideOn(m, pb, -1)) centerMsg('', m.name + ' догнал тебя и запрыгнул в катер', 1.6); return; }
     for (let k = 0; k < 8; k++){
       const a = p.yaw + PI + rand(-0.8, 0.8), r = rand(9, 14), x = p.pos.x - Math.sin(a) * r, z = p.pos.z - Math.cos(a) * r;
       if (insideHouse(x, z, 1.2) || terrainH(x, z) < 0.2) continue;
@@ -5365,7 +5652,7 @@ function recTick(dt){
   for (const c of CHARS){
     if (!c.alive || c.mode === 'bus') continue;
     const v = c.mode === 'drive' ? c.vehicle : null;
-    chars.push([c, c.pos.x, c.pos.y, c.pos.z, v ? v.yaw : c.yaw, v ? v.pitch : c.pitch, c.mode, c.slot, v ? v.roll : 0]);
+    chars.push([c, c.pos.x, c.pos.y, c.pos.z, v ? v.yaw : c.yaw, v ? v.pitch : c.pitch, c.mode, c.slot, v ? v.roll : 0, c.ride ? 1 : 0]);
   }
   for (const v of vehicles) if (v.alive) vehs.push([v, v.pos.x, v.pos.y, v.pos.z, v.yaw, v.pitch, v.roll]);
   rec.frames.push({ t: game.time, chars, vehs });
@@ -5400,7 +5687,7 @@ function poseReplay(c, e, eb, k){
   const x = lerp(e[1], eb[1], k), y = lerp(e[2], eb[2], k), z = lerp(e[3], eb[3], k), yaw = lerpAngle(e[4], eb[4], k), pitch = lerp(e[5], eb[5], k), mode = e[6];
   m.root.position.set(x, y, z);
   if (c === R.killer){ R.kx = x; R.ky = y; R.kz = z; R.kyaw = yaw; R.kpitch = mode === 'drive' ? 0 : pitch; R.kdrive = mode === 'drive'; }
-  const sp = Math.hypot(eb[1] - e[1], eb[3] - e[3]) / REC_STEP;
+  const sp = e[9] ? 0 : Math.hypot(eb[1] - e[1], eb[3] - e[3]) / REC_STEP;   // standing in a boat: it moves, the legs don't
   c._rpPh = (c._rpPh || 0) + sp * 0.03;
   m.beam.visible = false; m.glider.visible = mode === 'glide';
   if (mode === 'drive'){
@@ -5529,7 +5816,8 @@ function drawMateBox(box, m, key){
   else if (m.revive) st = m.revive.tg === p ? 'поднимает тебя' : 'поднимает ' + m.revive.tg.name;
   else if (m.mode === 'bus') st = 'в дирижабле';
   else if (m.mode === 'sky' || m.mode === 'glide') st = 'в полёте';
-  else if (m.mode === 'drive') st = 'за рулём';
+  else if (m.mode === 'drive') st = m.vehicle && m.vehicle.T.boat ? 'у штурвала' : 'за рулём';
+  else if (m.ride) st = 'в катере';
   else if (m.target && m.visible) st = 'в бою';
   else if (m.isRemote) st = net.stale ? 'нет связи…' : 'в игре';
   else if (duoPing.on) st = 'идёт к метке';
@@ -5603,6 +5891,7 @@ function updatePlayer(dt){
     if (click && p.fireCd <= 0){
       if (it.kind === 'hook'){
         if (p.grap) p.grap = null;
+        else if (p.ride) centerMsg('', 'Из катера крюк не бросить — сначала сойди на берег', 1.4);
         else { const o = camShotOrigin(); if (fireHook(p, o.x, o.y, o.z, camDir)){ it.n--; if (it.n <= 0){ p.inv[p.slot - 1] = null; refreshTool(p); } p.fireCd = 0.4; } else centerMsg('', 'Слишком далеко: крюк достаёт на 45 м', 1.2); }
       } else { throwOrigin(p, _ao); throwVel(p, it.kind, camDir, _av); throwItem(p, it, _ao.x, _ao.y, _ao.z, _av.x, _av.y, _av.z); p.fireCd = 0.8; }
     }
@@ -5830,7 +6119,7 @@ function zipClosest(x, y, z, maxD){
 }
 // a line to take from here: the foot of a pole, or a cable within reach of the hands
 function zipNear(ch){
-  if (!ch.alive || ch.mode !== 'walk' || ch.zip || ch.vehicle) return null;
+  if (!ch.alive || ch.mode !== 'walk' || ch.zip || ch.vehicle || ch.ride) return null;
   let best = null, bd = 3.2;
   for (const L of ZIPS) for (const e of [0, 1]){
     const E = e ? L.b : L.a, d = dxz(ch.pos.x, ch.pos.z, E.x, E.z);
@@ -6089,7 +6378,7 @@ function updateSpecHUD(){
   setT($('specLbl'), 'spl', 'Наблюдаешь' + (L.length > 1 && i >= 0 ? ' · ' + (i + 1) + ' из ' + L.length : '')
     + (myT ? (myT.carrier ? ' · твой жетон несёт ' + myT.carrier.name : ' · твой жетон ждёт ещё ' + Math.ceil(myT.t) + ' с') : ''));
   setT($('specName'), 'spn', S.name);
-  const where = S.mode === 'down' ? 'ранен' : (S.mode === 'drive' ? 'за рулём' : (S.mode === 'sky' || S.mode === 'glide' ? 'в небе' : (S.mode === 'bus' ? 'на дирижабле' : '')));
+  const where = S.mode === 'down' ? 'ранен' : S.ride ? 'в катере' : (S.mode === 'drive' ? (S.vehicle && S.vehicle.T.boat ? 'у штурвала катера' : 'за рулём') :(S.mode === 'sky' || S.mode === 'glide' ? 'в небе' : (S.mode === 'bus' ? 'на дирижабле' : '')));
   setT($('specSt'), 'sps', (S.isRemote ? (foe ? 'соперник' : 'друг') : (S.isMate ? 'напарник' : 'бот')) + (where ? ' · ' + where : '') + ' · устранений: ' + (S.kills | 0));
   setW($('specSh'), 'spsh', clamp(Math.round(S.sh), 0, 100)); setW($('specHp'), 'sphp', clamp(Math.round(S.hp), 0, 100));
   const it = S.item;
@@ -6247,6 +6536,14 @@ function drawMap(ctx, W, cx, cz, range, names){
   for (const L of ZIPS){ ctx.beginPath(); ctx.moveTo(L.a.x, L.a.z); ctx.lineTo(L.b.x, L.b.z); ctx.stroke(); }
   ctx.fillStyle = '#ffc83d'; ctx.strokeStyle = '#2b2622'; ctx.lineWidth = 1.2 / s;
   for (const L of ZIPS) for (const E of [L.a, L.b]){ ctx.beginPath(); ctx.arc(E.x, E.z, 3 / s, 0, TAU); ctx.fill(); ctx.stroke(); }
+  // moorings (an anchor-blue dot with a white ring) and the boats nobody is in
+  for (const D of DOCKS){ ctx.fillStyle = '#1b4f8a'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5 / s; ctx.beginPath(); ctx.arc(D.sx, D.sz, (names ? 5 : 3.8) / s, 0, TAU); ctx.fill(); ctx.stroke(); }
+  for (const v of vehicles){
+    if (!v.alive || !v.T.boat || v.driver || v.pass.some(Boolean)) continue;
+    ctx.save(); ctx.translate(v.pos.x, v.pos.z); ctx.rotate(-v.yaw); ctx.fillStyle = '#f2f0ea'; ctx.strokeStyle = '#1b4f8a'; ctx.lineWidth = 1.2 / s;
+    const w = (names ? 3.2 : 2.4) / s, l = (names ? 6 : 4.5) / s;
+    ctx.beginPath(); ctx.moveTo(0, -l); ctx.lineTo(w, -l * 0.3); ctx.lineTo(w, l * 0.7); ctx.lineTo(-w, l * 0.7); ctx.lineTo(-w, -l * 0.3); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
   // supply machines: a teal square with a gold dot
   if (coinsOn()){
     const q = (names ? 6 : 4.5) / s;
@@ -6345,13 +6642,21 @@ function updateHUD(dt){
     const Z = p.zip, left = Math.round((Z.dir > 0 ? 1 - Z.t : Z.t) * Z.L.hlen), where = `<span>→ <span class="rn">${esc(zipDest(Z))}</span> · ${left} м</span>`;
     pr = touchMode ? where + '<span>· «Прыжок» — спрыгнуть, джойстик назад — развернуться</span>' : `<kbd>Пробел</kbd><span>спрыгнуть</span><kbd>S</kbd><span>назад</span>${where}`;
   }
+  else if (p.alive && p.ride){
+    const v = p.ride, land = boatLand(v);
+    pr = !v.driver ? `${KE}<span>Встать за штурвал</span>` : (land ? `${KE}<span>Сойти на берег</span>` : `<span>Катер · <span class="rn">ты пассажир</span> — стреляй на ходу. Сойти можно у берега</span>`);
+  }
   else if (p.alive && p.mode === 'walk'){
     const t = interactTarget(p), zn = t ? null : zipNear(p);
     if (zn) pr = `${KE}<span>Канатная дорога → <span class="rn">${esc(zipDest(zn))}</span> · ${Math.round(zn.L.hlen)} м</span>`;
     if (t && t.kind === 'shop') pr = shop.open ? `${KE}<span>Закрыть автомат</span>` : `${KE}<span>Автомат с припасами · у тебя <span class="rn" style="color:#ffe08a">${p.coins || 0} ◎</span></span>`;
-    if (t && t.kind === 'veh'){ const vh = t.o; pr = `${KE}<span>Сесть: <span class="rn">${vh.T.name}</span> · прочность ${Math.ceil(vh.hp / vh.T.hp * 100)}%</span>`; }
+    if (t && t.kind === 'veh'){ const vh = t.o; pr = `${KE}<span>${vh.T.boat ? 'За штурвал' : 'Сесть'}: <span class="rn">${vh.T.name}</span> · прочность ${Math.ceil(vh.hp / vh.T.hp * 100)}%${vh.T.boat ? ' · до 3 пассажиров' : ''}</span>`; }
+    else if (t && t.kind === 'seat'){ const vh = t.o; pr = `${KE}<span>Запрыгнуть в катер · у штурвала <span class="rn">${esc(vh.driver.name)}</span> · стрелять можно на ходу</span>`; }
     else if (t && t.kind === 'crate'){ const CL = { drop: ['#ff7a6a', 'сброс припасов'], gold: ['#ffd35a', 'золотой ящик'], treasure: ['#c68bff', 'сокровище'], box: ['#ffd35a', 'ящик с припасами'] }[t.o.tier] || ['#ffd35a', 'ящик']; pr = `${KE}<span>Открыть <span class="rn" style="color:${CL[0]}">${CL[1]}</span></span>`; }
     else if (t && t.kind === 'pk'){ const pk = t.o; pr = `${KE}<span>Подобрать <span class="rn" style="color:${itemColor(pk.item)}">${esc(itemLabel(pk.item))}</span>${pk.item.t === 'w' ? ' · ' + RAR[pk.item.rarity].n + weaponStatsLine(pk.item, p) : ''}${pk.item.t === 't' && GADGETS[pk.item.kind] ? '<span class="st">' + GADGETS[pk.item.kind].desc + '</span>' : ''}</span>`; }
+  } else if (p.alive && p.mode === 'drive' && p.vehicle && p.vehicle.T.boat){
+    const land = boatLand(p.vehicle), n = p.vehicle.pass.filter(Boolean).length;
+    pr = (land ? `${KE}<span>сойти на берег</span>` : '<span>Сойти можно у берега или причала</span>') + (touchMode ? '' : '<kbd>H</kbd><span>гудок</span>') + (n ? `<span>· пассажиров: ${n}</span>` : '');
   } else if (p.alive && p.mode === 'drive') pr = touchMode ? KE + '<span>выйти из машины · «Тормоз» — ручник</span>' : '<kbd>E</kbd><span>выйти</span><kbd>Пробел</kbd><span>ручник</span><kbd>H</kbd><span>гудок</span>';
   else if (p.mode === 'bus' && bus.time > 1.2) pr = touchMode ? KE + '<span>Прыгнуть с дирижабля</span>' : '<kbd>Пробел</kbd><span>Прыгнуть с дирижабля</span>';
   if (lastV.pr !== pr){ lastV.pr = pr; H.prompt.innerHTML = pr; H.prompt.hidden = !pr; }
@@ -6408,10 +6713,20 @@ function interactTarget(p){
   const cd = cr ? dxz(cr.x, cr.z, p.pos.x, p.pos.z) - 0.5 : 99;
   const vm = coinsOn() ? nearestMachine(p.pos.x, p.pos.z, 2.6) : null, md = vm && Math.abs(p.pos.y - vm.y) < 2 ? dxz(vm.x, vm.z, p.pos.x, p.pos.z) - 0.8 : 99;
   if (md < 99 && md <= pd && md <= vd && md <= cd) return { kind: 'shop', o: vm };
+  // a teammate's boat with room in the back
+  if (!vh){ const sb = nearestSeat(p, 2.6); if (sb && dxz(sb.pos.x, sb.pos.z, p.pos.x, p.pos.z) - sb.T.hw <= Math.min(pd, cd)) return { kind: 'seat', o: sb }; }
   if (cr && cd <= pd && cd <= vd) return { kind: 'crate', o: cr };
   if (vh && vd <= pd) return { kind: 'veh', o: vh };
   if (pk) return { kind: 'pk', o: pk };
   return null;
+}
+function nearestSeat(ch, maxD){
+  let best = null, bd = maxD;
+  for (const v of vehicles){
+    if (!v.alive || !v.T.boat || !v.driver || v.driver === ch || !v.pass.includes(null) || !boatAllies(v, ch) || Math.abs(v.pos.y - ch.pos.y) > 2.6) continue;
+    const d = dxz(v.pos.x, v.pos.z, ch.pos.x, ch.pos.z) - v.T.hw; if (d < bd){ bd = d; best = v; }
+  }
+  return best;
 }
 function nearestPickup(ch, maxD){
   let best = null, bd = maxD * maxD;
@@ -6497,18 +6812,26 @@ window.addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === '
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseL = mouseR = false; resetTouch(); wheelUp(true); });
 // shared by keyboard and touch buttons
 function noBuildMsg(){ centerMsg('', 'В этом матче стройки нет — прячься за баррикадами и камнями', 1.6); }
-function actBuild(p){ if (noBuild()){ buildMode = false; noBuildMsg(); return; } buildMode = !buildMode && p.mode === 'walk'; if (buildMode){ p.reloadT = 0; p.useT = 0; mouseR = false; } uiBlip(buildMode); }
-function actPiece(p, t){ if (p.mode !== 'walk') return; if (noBuild()){ noBuildMsg(); return; } buildMode = true; buildType = t; p.reloadT = 0; p.useT = 0; mouseR = false; uiBlip(true); }
+function actBuild(p){ if (noBuild()){ buildMode = false; noBuildMsg(); return; } if (p.ride){ buildMode = false; centerMsg('', 'В катере строить нельзя', 1.2); return; } buildMode = !buildMode && p.mode === 'walk'; if (buildMode){ p.reloadT = 0; p.useT = 0; mouseR = false; } uiBlip(buildMode); }
+function actPiece(p, t){ if (p.mode !== 'walk' || p.ride) return; if (noBuild()){ noBuildMsg(); return; } buildMode = true; buildType = t; p.reloadT = 0; p.useT = 0; mouseR = false; uiBlip(true); }
 function actInteract(p){
   const rv = reviveTarget(p); if (rv){ p.revive = { tg: rv, t: 0 }; uiBlip(true); return; }
   const tw = p.mode === 'walk' && !p.call ? callTower(p) : null; if (tw){ p.call = { tw, t: 0 }; uiBlip(true); return; }
-  if (p.mode === 'drive') exitVehicle(p, false);
+  if (p.mode === 'drive' && p.vehicle && p.vehicle.T.boat){ if (!boatOff(p, false)){ uiBlip(false); centerMsg('', 'Сойти можно у берега или у причала — подплыви ближе', 1.6); } }
+  else if (p.mode === 'drive') exitVehicle(p, false);
+  else if (p.mode === 'walk' && p.ride){
+    // in the back of a boat: take the free wheel, or step ashore
+    const v = p.ride;
+    if (!v.driver && enterVehicle(p, v)) return;
+    if (!boatOff(p, false)){ uiBlip(false); centerMsg('', 'Сойти можно у берега или у причала', 1.6); }
+  }
   else if (p.mode === 'walk'){
     if (p.zip){ zipOff(p, 'jump'); return; }
     const t = interactTarget(p);
     if (!t){ const zn = zipNear(p); if (zn){ zipOn(p, zn); return; } }
     if (shop.open){ shopClose(); uiBlip(false); return; }
     if (t && t.kind === 'shop') shopOpen(t.o);
+    else if (t && t.kind === 'seat') rideOn(p, t.o, -1);
     else if (t && t.kind === 'veh') enterVehicle(p, t.o);
     else if (t && t.kind === 'crate') openCrate(p, t.o);
     else if (t && !pickUp(p, t.o)) centerMsg('', 'Инвентарь полон: выбери слот 2–6, чтобы заменить предмет', 1.8);
@@ -8358,8 +8681,8 @@ function netMyState(){
   const s = [r2(game.time), r2(p.pos.x), r2(p.pos.y), r2(p.pos.z), r1(p.vel.x), r1(p.vel.z), r2(p.yaw), r2(p.pitch),
     // flags: 1 on the ground, 2 aiming, bits 2–4 the seat of the teammate being picked up (+1), 32 on a cable line
     p.alive ? Math.max(0, NET_MODES.indexOf(p.mode)) : 6, Math.ceil(p.hp), Math.ceil(p.sh), itemCode(p),
-    (p.onGround ? 1 : 0) | (p.aiming ? 2 : 0) | (p.revive && typeof p.revive.tg.netSlot === 'number' ? (p.revive.tg.netSlot + 1) << 2 : 0) | (p.zip ? 32 : 0),
-    p.revive ? r2(p.revive.t) : 0, net.swing, v ? vehicles.indexOf(v) : -1];
+    (p.onGround ? 1 : 0) | (p.aiming ? 2 : 0) | (p.revive && typeof p.revive.tg.netSlot === 'number' ? (p.revive.tg.netSlot + 1) << 2 : 0) | (p.zip ? 32 : 0) | (p.ride ? (p.rideSeat + 1) << 6 : 0),
+    p.revive ? r2(p.revive.t) : 0, net.swing, v ? vehicles.indexOf(v) : (p.ride ? vehicles.indexOf(p.ride) : -1)];
   if (v) s.push(r2(v.pos.x), r2(v.pos.y), r2(v.pos.z), r2(v.yaw), r2(v.pitch), r2(v.roll), r2(v.steer), r1(v.speed));
   return s;
 }
@@ -8381,7 +8704,8 @@ function netWorld(budget){
   }
   let used = JSON.stringify(w).length;
   for (const b of list){
-    const e = [b.nid, r1(b.pos.x), r1(b.pos.y), r1(b.pos.z), r2(b.yaw), Math.max(0, NET_MODES.indexOf(b.mode)), itemCode(b), Math.ceil(b.hp), Math.ceil(b.sh), (b.onGround ? 1 : 0) | (b.aiming ? 2 : 0) | (b.zip ? 32 : 0)];
+    const e = [b.nid, r1(b.pos.x), r1(b.pos.y), r1(b.pos.z), r2(b.yaw), Math.max(0, NET_MODES.indexOf(b.mode)), itemCode(b), Math.ceil(b.hp), Math.ceil(b.sh), (b.onGround ? 1 : 0) | (b.aiming ? 2 : 0) | (b.zip ? 32 : 0) | (b.ride ? (b.rideSeat + 1) << 6 : 0)];
+    if (b.ride) e.push(vehicles.indexOf(b.ride));
     const l = JSON.stringify(e).length + 1; if (used + l > budget) break;
     used += l; w.b.push(e);
   }
@@ -8408,6 +8732,15 @@ function netPose(c, x, y, z, yaw, pitch, mode, item, hp, sh, fl){
   c.hp = hp; c.sh = sh; c.onGround = !!(fl & 1); c.aiming = !!(fl & 2); c.zipping = !!(fl & 32);
   netItem(c, netNum(item) | 0);
 }
+// someone else's game says they stand in a boat (seat, boat index) or not; a seat clash takes any free one
+function netRide(c, seat, vi){
+  const v = seat >= 0 && typeof vi === 'number' ? vehicles[vi] : null;
+  if (!v || !v.alive || !v.T.boat){ if (c.ride) unride(c); return; }
+  if (c.ride === v) return;
+  if (c.ride) unride(c);
+  const i = v.pass[seat] && v.pass[seat] !== c ? v.pass.indexOf(null) : seat;
+  if (i >= 0){ v.pass[i] = c; c.ride = v; c.rideSeat = i; }
+}
 function netUnseat(c){
   const v = c.vehicle; if (!v) return;
   if (v.driver === c) v.driver = null;
@@ -8430,6 +8763,7 @@ function netApplyFriend(c, s){
     if (s.length >= 24) netVehTarget(v, s[16], s[17], s[18], s[19], s[20], s[21], s[22], s[23]);
   }
   netPose(c, s[1], s[2], s[3], s[6], s[7], mode, s[11], s[9], s[10], s[12]);
+  netRide(c, mode === 'walk' ? (((netNum(s[12]) | 0) >> 6) & 3) - 1 : -1, s[15]);
   c.vel.x = netNum(s[4]); c.vel.z = netNum(s[5]);
   const rs = ((netNum(s[12]) | 0) >> 2) - 1, rtg = rs >= 0 ? net.humans[rs] : null;   // whom they're picking up
   c.revive = s[13] > 0 && rtg ? { tg: rtg, t: netNum(s[13]) } : null;
@@ -8443,6 +8777,7 @@ function netApplyWorld(w){
     if (!Array.isArray(e) || e.length < 10) continue;
     const b = net.byNid[e[0]]; if (!b || !b.alive) continue;
     netPose(b, e[1], e[2], e[3], e[4], 0, NET_MODES[e[5]] || 'walk', e[6], e[7], e[8], e[9]);
+    netRide(b, (((netNum(e[9]) | 0) >> 6) & 3) - 1, e[10]);
   }
   if (Array.isArray(w.vh)) for (const e of w.vh){
     if (!Array.isArray(e) || e.length < 11) continue;
@@ -8486,6 +8821,7 @@ function netTick(dt){
     const T = c.net; if (!T || !c.alive || c.mode === 'bus') continue;
     tickTimers(c, dt);
     if (c.mode === 'drive' && c.vehicle){ c.vehicle.m.seat.getWorldPosition(c.pos); continue; }
+    if (c.ride){ rideSync(c); c.yaw = lerpAngle(c.yaw, T.yaw, k); c.pitch += (T.pitch - c.pitch) * k; continue; }
     const dx = T.x - c.pos.x, dy = T.y - c.pos.y, dz = T.z - c.pos.z;
     if (dx * dx + dy * dy + dz * dz > 100) c.pos.set(T.x, T.y, T.z);
     else { c.pos.x += dx * k; c.pos.y += dy * k; c.pos.z += dz * k; }
@@ -8671,6 +9007,7 @@ function netDropHuman(c){
   if (!c || c.netGone) return;
   c.netGone = true;
   if (c.vehicle) netUnseat(c);
+  if (c.ride) unride(c);
   if (c.alive && game.state === 'play' && !game.ended){
     c.alive = false; c.m.root.visible = false; game.alive--;
     feed(`<b class="${c.foe ? '' : 'mt'}">${esc(c.name)}</b> <span class="w">покинул матч</span>`, true);
@@ -9416,7 +9753,7 @@ function loop(now){
 window.addEventListener('resize', () => { renderer.setSize(window.innerWidth, window.innerHeight); camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); if (game.state === 'play') sizeMini(); });
 requestAnimationFrame(loop);
 
-window.ostrovDebug = { MACHINES, SHOP, shop, shopBuy, shopOpen, addCoins, ZIPS, zipOn, zipNear, tokens, TOWERS, tokenTake, tokenReturn, respawnChar, updateTokens, net, netFrame, netPoll, netBegin, netJoin, netLeave, netHostStart, openOnline, netHandle, netWorld, netMyState, cid, netChar, toMenu, get remote(){ return net.remote; }, gadgets, deployGadget, GADGETS, domeBetween, traceShot, explodeAt, losBetween, randomSupply, botWantsPickup, get CHARS2(){ return CHARS; }, stormMesh, makeCharMesh, tod, evt, evtFx, startEvent, endEvent, planEvents, eventsTick, strike, pickStrike, CHALLENGES, weekChallenge, startChallenge, get chData(){ return chData; }, get chBackup(){ return chBackup; }, randomWeapon, replayTick, rec, startReplay, endReplay, replayFromEnd, recapHTML, cloud, sync, cloudStart, cloudPush, get xp(){ return xpData.xp; }, get wardrobeName(){ return wardrobe.name; }, board, boardLocal, pushMyRow, renderBoard, openBoard, finishMatch, cover, spawnCover, noBuild, xpData, addXP, levelInfo, renderLevel, get ms(){ return ms; }, get mate(){ return mate; }, duoCommand, duoPing, aliveTeams, knockDown, reviveChar, get daily(){ return daily; }, questEvent, genQuests, renderDaily, ensureDay, showEnd, updateCamera, updateHUD, tut, TUT, startTutorial, trees, get mapOpen2(){ return mapOpen; }, assist, updateAimAssist, aimVisible, get CHARS(){ return CHARS; }, renderer, scene, camera, sun, setTouch, TC, inputAxes, get buildMode(){ return buildMode; }, get mouseL(){ return mouseL; }, get mouseR(){ return mouseR; }, get mapOpen(){ return mapOpen; }, openCustom, closeCustom, custom, SHOW, get wardrobe(){ return wardrobe; }, playerLook, unlock, damage, openProfile, get profile(){ return profile; }, get ms(){ return ms; }, training, startTraining, startAim, spawnSparBot, fireWeapon, supportHeight, queryArea, WEAP, PROJ, crates, drops, projs, smokes, spawnAirdrop, launchProj, makeCrate, newWeapon, newThrow, newCons, placeBuild, buildTarget, enterVehicle, terrainH, vehicles, structs, settings, audio:() => ({ state: AC && AC.state, voices, music: MUS.on, mode: MUS.mode, bpm: MUS.bpm, prog: MUS.prog, lv: Object.assign({}, MUS.lv) }), game, storm, bus, get player(){ return player; }, get bots(){ return bots; }, startMatch, builds, pickups, update };
+window.ostrovDebug = { DOCKS, vehicles, boatLand, boatOff, rideOn, enterVehicle, exitVehicle, damageVehicle, explodeVehicle, routeR, MACHINES, SHOP, shop, shopBuy, shopOpen, addCoins, ZIPS, zipOn, zipNear, tokens, TOWERS, tokenTake, tokenReturn, respawnChar, updateTokens, net, netFrame, netPoll, netBegin, netJoin, netLeave, netHostStart, openOnline, netHandle, netWorld, netMyState, cid, netChar, toMenu, get remote(){ return net.remote; }, gadgets, deployGadget, GADGETS, domeBetween, traceShot, explodeAt, losBetween, randomSupply, botWantsPickup, get CHARS2(){ return CHARS; }, stormMesh, makeCharMesh, tod, evt, evtFx, startEvent, endEvent, planEvents, eventsTick, strike, pickStrike, CHALLENGES, weekChallenge, startChallenge, get chData(){ return chData; }, get chBackup(){ return chBackup; }, randomWeapon, replayTick, rec, startReplay, endReplay, replayFromEnd, recapHTML, cloud, sync, cloudStart, cloudPush, get xp(){ return xpData.xp; }, get wardrobeName(){ return wardrobe.name; }, board, boardLocal, pushMyRow, renderBoard, openBoard, finishMatch, cover, spawnCover, noBuild, xpData, addXP, levelInfo, renderLevel, get ms(){ return ms; }, get mate(){ return mate; }, duoCommand, duoPing, aliveTeams, knockDown, reviveChar, get daily(){ return daily; }, questEvent, genQuests, renderDaily, ensureDay, showEnd, updateCamera, updateHUD, tut, TUT, startTutorial, trees, get mapOpen2(){ return mapOpen; }, assist, updateAimAssist, aimVisible, get CHARS(){ return CHARS; }, renderer, scene, camera, sun, setTouch, TC, inputAxes, get buildMode(){ return buildMode; }, get mouseL(){ return mouseL; }, get mouseR(){ return mouseR; }, get mapOpen(){ return mapOpen; }, openCustom, closeCustom, custom, SHOW, get wardrobe(){ return wardrobe; }, playerLook, unlock, damage, openProfile, get profile(){ return profile; }, get ms(){ return ms; }, training, startTraining, startAim, spawnSparBot, fireWeapon, supportHeight, queryArea, WEAP, PROJ, crates, drops, projs, smokes, spawnAirdrop, launchProj, makeCrate, newWeapon, newThrow, newCons, placeBuild, buildTarget, enterVehicle, terrainH, vehicles, structs, settings, audio:() => ({ state: AC && AC.state, voices, music: MUS.on, mode: MUS.mode, bpm: MUS.bpm, prog: MUS.prog, lv: Object.assign({}, MUS.lv) }), game, storm, bus, get player(){ return player; }, get bots(){ return bots; }, startMatch, builds, pickups, update };
 }
 
 const hot = window.claude && window.claude.hot;
