@@ -2186,7 +2186,7 @@ function spawnCover(){
   while (made < 70 && tries++ < 900){
     const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * 215, x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (Math.hypot(x, z) > edgeR(x, z) - 18 || insideHouse(x, z, 4) || inOpenZone(x, z)) continue;
-    if (trees.some(t => t.alive && dxz(t.x, t.z, x, z) < 4) || rocks.some(k => k.alive && dxz(k.x, k.z, x, z) < 4) || TOWERS.some(t => dxz(t.x, t.z, x, z) < 7)) continue;
+    if (trees.some(t => t.alive && dxz(t.x, t.z, x, z) < 4) || rocks.some(k => k.alive && dxz(k.x, k.z, x, z) < 4) || TOWERS.some(t => dxz(t.x, t.z, x, z) < 7) || ZIPS.some(L => dxz(L.a.x, L.a.z, x, z) < 6 || dxz(L.b.x, L.b.z, x, z) < 6)) continue;
     if (cover.cols.some(c => dxz((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2, x, z) < 12)) continue;
     const h0 = terrainH(x, z), alongX = Math.random() < 0.5;
     // keep to fairly flat ground so the block sits on it
@@ -2441,6 +2441,10 @@ function animChar(ch, dt){
   else if (m.gun.visible){ const a = PI / 2 + ch.pitch + ch.recoil; m.armR.rotation.set(a, 0, 0); m.armL.rotation.set(a, 0, 0.55); }
   else if (ch.slot === 0 && ch.swingAnim > 0){ const t = 1 - ch.swingAnim / 0.45; m.armR.rotation.set(t < 0.35 ? lerp(0.6, 2.7, t / 0.35) : lerp(2.7, 0.3, (t - 0.35) / 0.65), 0, 0); m.armL.rotation.set(-legSw * 0.8, 0, 0.1); }
   else { m.armR.rotation.set(-legSw * 0.8 + (ch.slot === 0 ? 0.35 : 0), 0, -0.08); m.armL.rotation.set(legSw * 0.8, 0, 0.08); }
+  if (ch.zip || ch.zipping){   // hanging from the pulley: the left hand on it, the right one too unless it holds a gun
+    m.armL.rotation.set(PI * 0.97, 0, 0.12); if (!m.gun.visible) m.armR.rotation.set(PI * 0.97, 0, -0.12);
+    m.legL.rotation.x = 0.4; m.legR.rotation.x = 0.15;
+  }
   m.glider.visible = ch.mode === 'glide';
   const em = ch.hurtT > 0 ? 0x772222 : 0x000000;
   if (ch._em !== em){ ch._em = em; m.M.shirt.emissive.setHex(em); m.M.pants.emissive.setHex(em); m.M.skin.emissive.setHex(em); }
@@ -2484,6 +2488,7 @@ function ceilingAt(x, z, fromY){
   return h;
 }
 function physics(ch, dt){
+  if (ch.zip && zipStep(ch, dt)) return;   // riding a cable line
   const p = ch.pos;
   const nx = p.x + ch.vel.x * dt;
   if (blockedMove(p.x, p.z, nx, p.z, p.y)) ch.vel.x = 0; else p.x = nx;
@@ -4791,6 +4796,7 @@ function botThink(b){
   if (b.carGoal && (b.target || !b.carGoal.alive || b.carGoal.driver || game.time > b.carUntil || b.mode !== 'walk')){ if (b.carGoal.reserved === b) b.carGoal.reserved = null; b.carGoal = null; }
   if (b.isMate) mateThink(b);
   else if (b.partner) pairThink(b);
+  if (!b.zip) botZipThink(b);
 }
 function botAct(b, dt){
   let wx = 0, wz = 0, spd = RUN * 0.92;
@@ -4965,6 +4971,7 @@ function updateBot(b, dt){
   if (b.isMate && mateSpecial(b, dt)) return;
   if (b.mode === 'down'){ downedBot(b, dt); return; }
   if (b.revive){ if (reviveTick(b, dt)) return; }
+  if (b.zip){ b.thinkT -= dt; if (b.thinkT <= 0){ b.thinkT = 0.3; botThink(b); } b.aiming = false; return; }   // riding a cable line: physics moves it
   if (b.call && b.mode === 'walk'){   // calling the airship at a tower: stand still, but keep an eye out (a close enemy calls it off)
     b.thinkT -= dt; if (b.thinkT <= 0){ b.thinkT = 0.3; botThink(b); }
     const k = 1 - Math.exp(-10 * dt); b.vel.x -= b.vel.x * k; b.vel.z -= b.vel.z * k; b.aiming = false; return;
@@ -5648,7 +5655,7 @@ function tokenReturn(who, tw, by){
 }
 function respawnChar(c, tw, by){
   if (c.alive) return;
-  c.alive = true; c.mode = 'sky'; c.hp = 100; c.sh = 0; c.downBy = null; c.revive = null; c.call = null; c.grap = null; c.aiming = false; c.useT = 0; c.reloadT = 0; c.target = null;
+  c.alive = true; c.mode = 'sky'; c.hp = 100; c.sh = 0; c.downBy = null; c.revive = null; c.call = null; c.grap = null; c.zip = null; c.zipPlan = null; c.aiming = false; c.useT = 0; c.reloadT = 0; c.target = null;
   const x = tw.x + rand(-3, 3), z = tw.z + rand(-3, 3);
   c.pos.set(x, tw.y + 85, z); c.vel.set(0, -6, 0); c.onGround = false;
   c.m.root.visible = true; c.m.root.rotation.x = 0;
@@ -5722,6 +5729,165 @@ function mateTokenThink(b){
   const go = T.carrier === b ? nearestTower(b.pos.x, b.pos.z) : (T.carrier ? null : T);
   if (!go) return;
   b.goal = { x: go.x + (go === T ? 0 : 1.6), z: go.z + (go === T ? 0 : 1.6) }; b.goalType = 'token'; b.lootTarget = null; b.lootCrate = null; b.carGoal = null; b.flee = null; b.invest = null;
+}
+
+/* =================== cable lines ===================
+   Eight steel cables from the hills down to the districts. At the foot of a pole E lifts you up and sends you to the
+   other end; near a cable in the air (a jump, a roof, a ramp) E catches it anywhere. On the line the weapon stays in
+   hand — shoot as you ride. Space jumps off, S turns back; downhill is quicker. A wall built across a line knocks the
+   rider off. Bots take a line when it saves them a long walk. Online only a flag travels (the hanging pose). */
+const ZIP_HANG = 2.45, ZIP_END = 2.5;
+const ZIPS = [], _zq = new V3();
+function zipAt(L, t, out){ return out.set(lerp(L.a.x, L.b.x, t), lerp(L.a.y, L.b.y, t) - L.sag * 4 * t * (1 - t), lerp(L.a.z, L.b.z, t)); }
+(function buildZips(){
+  // from (a hill) → to (a district edge), by name for the prompt
+  const SPEC = [
+    [75, -170, 'Маячный мыс', 60, -55, 'Холм Ветров'],
+    [60, -55, 'Холм Ветров', 140, -70, 'Старая Ферма'],
+    [-95, -25, 'Орлиный холм', -30, 16, 'Площадь Ветров'],
+    [-95, -25, 'Орлиный холм', -150, -66, 'Каменный Форт'],
+    [-120, -185, 'Сосновый холм', -62, -132, 'Сосновка'],
+    [60, 95, 'Гаванский холм', 104, 116, 'Тихая Гавань'],
+    [-25, 175, 'Южный холм', -118, 112, 'Ржавый Завод'],
+    [200, 45, 'Восточный утёс', 152, 98, 'Тихая Гавань'],
+  ];
+  const wood = lam(0x6e4b2a), steel = lam(0x9aa3ad), band = lam(0xffc83d), conc = lam(0x8a8f96), cable = lam(0x2b2622);
+  const near = (x, z) => ZIPS.some(L => dxz(L.a.x, L.a.z, x, z) < 3 || dxz(L.b.x, L.b.z, x, z) < 3);
+  const ok = (x, z) => !insideHouse(x, z, 2.2) && terrainH(x, z) > -0.2 && Math.hypot(x, z) < edgeR(x, z) - 12 && !trees.some(t => dxz(t.x, t.z, x, z) < 2.2) && !rocks.some(k => dxz(k.x, k.z, x, z) < 3) && !TOWERS.some(t => dxz(t.x, t.z, x, z) < 6) && !near(x, z)
+    && [[0, 0], [1.8, 0], [-1.8, 0], [0, 1.8], [0, -1.8]].every(([dx, dz]) => supportHeight(x + dx, z + dz, 999) - terrainH(x + dx, z + dz) < 0.4);   // bare ground: no pier, roof or crate stack over it
+  // the nearest free spot around the planned one, in growing rings
+  const spot = (x, z) => { for (let r = 0; r <= 30; r += 3) for (let k = 0; k < (r ? 12 : 1); k++){ const a = k / 12 * TAU, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (ok(px, pz)) return [px, pz]; } return null; };
+  for (const S of SPEC){
+    const D0 = Math.hypot(S[3] - S[0], S[4] - S[1]);
+    const A = spot(S[0] + (S[3] - S[0]) / D0 * 4, S[1] + (S[4] - S[1]) / D0 * 4), B = spot(S[3], S[4]);   // two lines from one hilltop get poles of their own
+    if (!A || !B || Math.hypot(B[0] - A[0], B[1] - A[1]) < 25) continue;   // no room for a pole: no line here
+    const [ax, az] = A, [bx, bz] = B;
+    const hlen = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / hlen, uz = (bz - az) / hlen;
+    const ga = terrainH(ax, az), gb = terrainH(bx, bz);
+    const L = { i: ZIPS.length, a: { x: ax, z: az, g: ga, y: ga + 8.5, name: S[2] }, b: { x: bx, z: bz, g: gb, y: gb + 8.5, name: S[5] }, hlen, sag: hlen * 0.025, ux, uz, pts: [],
+      minX: Math.min(ax, bx), maxX: Math.max(ax, bx), minZ: Math.min(az, bz), maxZ: Math.max(az, bz) };
+    // raise both ends until a rider clears everything under the cable (ground, roofs, trunks)
+    let lift = 0;
+    for (let i = 1; i < 48; i++){ zipAt(L, i / 48, _zq); lift = Math.max(lift, supportHeight(_zq.x, _zq.z, 999) + ZIP_HANG + 1.6 - _zq.y); }
+    L.a.y += lift; L.b.y += lift;
+    L.len = Math.hypot(hlen, L.b.y - L.a.y);
+    for (let i = 0; i <= 60; i++) L.pts.push(zipAt(L, i / 60, new V3()));
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(L.pts.filter((q, i) => i % 3 === 0)), 48, 0.065, 4, false), cable);
+    scene.add(tube);
+    for (const E of [L.a, L.b]){
+      const h = E.y - E.g + 0.45, g = new THREE.Group(); g.position.set(E.x, E.g - 0.3, E.z);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.6, 1.3), conc); base.position.y = 0.3; g.add(base);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.27, h, 6), wood); pole.position.y = h / 2 + 0.3; g.add(pole);
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.5, 6), band); ring.position.y = 1.6; g.add(ring);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.35, 0.6), steel); cap.position.y = h + 0.35; g.add(cap);
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.12, 10), steel); wheel.rotation.z = PI / 2; wheel.position.y = h + 0.3; const wg = new THREE.Group(); wg.add(wheel); wg.rotation.y = Math.atan2(ux, uz); g.add(wg);
+      scene.add(g);
+      addCollider({ minX: E.x - 0.3, maxX: E.x + 0.3, minY: E.g - 0.3, maxY: E.g + h, minZ: E.z - 0.3, maxZ: E.z + 0.3, kind: 'static' });
+    }
+    ZIPS.push(L);
+  }
+})();
+// the rider's pulley, from a small pool
+const zipPulleys = Array.from({ length: 12 }, () => {
+  const g = new THREE.Group(), m1 = lam(0x9aa3ad), m2 = lam(0x2b2622);
+  const w = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.1, 10), m1); w.rotation.z = PI / 2; g.add(w);
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.06), m2); bar.position.y = -0.24; g.add(bar);
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.55), m2); grip.position.y = -0.45; g.add(grip);
+  g.visible = false; scene.add(g); return g;
+});
+function zipClosest(x, y, z, maxD){
+  let best = null, bd = maxD;
+  for (const L of ZIPS){
+    if (x < L.minX - maxD || x > L.maxX + maxD || z < L.minZ - maxD || z > L.maxZ + maxD) continue;
+    for (let i = 0; i < L.pts.length; i++){ const q = L.pts[i], d = Math.hypot(q.x - x, q.y - y, q.z - z); if (d < bd){ bd = d; best = { L, t: i / (L.pts.length - 1), d }; } }
+  }
+  return best;
+}
+// a line to take from here: the foot of a pole, or a cable within reach of the hands
+function zipNear(ch){
+  if (!ch.alive || ch.mode !== 'walk' || ch.zip || ch.vehicle) return null;
+  let best = null, bd = 3.2;
+  for (const L of ZIPS) for (const e of [0, 1]){
+    const E = e ? L.b : L.a, d = dxz(ch.pos.x, ch.pos.z, E.x, E.z);
+    if (d < bd && Math.abs(ch.pos.y - E.g) < 2.5){ bd = d; best = { L, t: e ? 1 - ZIP_END / L.hlen : ZIP_END / L.hlen, dir: e ? -1 : 1, lift: true }; }
+  }
+  if (best) return best;
+  const c = zipClosest(ch.pos.x, ch.pos.y + ZIP_HANG - 0.2, ch.pos.z, 2.6); if (!c) return null;
+  const lo = ZIP_END / c.L.hlen, fx = -Math.sin(ch.yaw), fz = -Math.cos(ch.yaw);
+  return { L: c.L, t: clamp(c.t, lo, 1 - lo), dir: fx * c.L.ux + fz * c.L.uz >= 0 ? 1 : -1, lift: true };
+}
+function zipDest(z){ return z.dir > 0 ? z.L.b.name : z.L.a.name; }
+function zipOn(ch, z){
+  ch.zip = { L: z.L, t: z.t, dir: z.dir, sp: 5, lift: 0, fx: ch.pos.x, fy: ch.pos.y, fz: ch.pos.z, snd: 0, rev: false };
+  ch.grap = null; ch.onGround = false; ch.revive = null; ch.call = null;
+  if (ch === player){ buildMode = false; showGhost(null); sTone(300, 560, 0.12, 0.12, 'square', { lp: 1600, prio: true }); sNoise(2600, 2, 0.12, 0.12, 'bandpass', { prio: true }); }
+}
+function zipOff(ch, how){
+  const Z = ch.zip; if (!Z) return; ch.zip = null;
+  const L = Z.L, k = Z.lift < 1 ? 0 : (how === 'jump' ? 0.9 : (how === 'end' ? 0.25 : 0.4)) * Z.sp;
+  ch.vel.set(L.ux * Z.dir * k, how === 'jump' ? 5.5 : 1, L.uz * Z.dir * k); ch.onGround = false;
+  if (ch.zipAfter){ ch.goal = ch.zipAfter.goal; ch.goalType = ch.zipAfter.type; ch.zipAfter = null; }
+  if (ch === player) sTone(540, 320, 0.08, 0.1, 'square', { lp: 1600, prio: true });
+}
+// called from physics(): moves a rider along the cable; false hands the frame back to normal physics
+function zipStep(ch, dt){
+  const Z = ch.zip, L = Z.L;
+  if (!ch.alive || ch.mode !== 'walk' || ch.grap || ch.vehicle){ ch.zip = null; return false; }
+  if (Z.lift < 1){
+    // pulled up to the cable
+    zipAt(L, Z.t, _zq); Z.lift = Math.min(1, Z.lift + dt / 0.55); const k = Z.lift * Z.lift * (3 - 2 * Z.lift);
+    ch.pos.set(lerp(Z.fx, _zq.x, k), lerp(Z.fy, _zq.y - ZIP_HANG, k), lerp(Z.fz, _zq.z, k)); ch.vel.set(0, 0, 0); ch.onGround = false;
+    return true;
+  }
+  if (ch === player){
+    if (jumpPressed){ zipOff(ch, 'jump'); return false; }
+    const f = inputAxes().f;
+    if (f < -0.5 && !Z.rev){ Z.dir = -Z.dir; Z.sp *= 0.35; Z.rev = true; uiBlip(false); } else if (f >= -0.5) Z.rev = false;
+  }
+  // quicker downhill, slower uphill (the slope where the rider is, sag included)
+  const sl = ((L.b.y - L.a.y) - L.sag * 4 * (1 - 2 * Z.t)) / L.hlen * Z.dir;
+  Z.sp += (clamp(18 - sl * 40, 10, 26) - Z.sp) * (1 - Math.exp(-1.6 * dt));
+  const lo = ZIP_END / L.hlen, nt = Z.t + Z.dir * Z.sp * dt / L.hlen;
+  if (nt <= lo || nt >= 1 - lo){ Z.t = clamp(nt, lo, 1 - lo); zipAt(L, Z.t, _zq); ch.pos.set(_zq.x, _zq.y - ZIP_HANG, _zq.z); zipOff(ch, 'end'); return true; }
+  zipAt(L, nt, _zq);
+  const nx = _zq.x, ny = _zq.y - ZIP_HANG, nz = _zq.z;
+  if (blockedMove(ch.pos.x, ch.pos.z, nx, nz, ny + 0.3)){ zipOff(ch, 'hit'); return false; }   // a wall across the line
+  ch.vel.set((nx - ch.pos.x) / dt, (ny - ch.pos.y) / dt, (nz - ch.pos.z) / dt);
+  ch.pos.set(nx, ny, nz); Z.t = nt; ch.onGround = false;
+  if (!ch.isPlayer) ch.yaw = Math.atan2(-L.ux * Z.dir, -L.uz * Z.dir);
+  if (ch === player){ Z.snd -= dt; if (Z.snd <= 0){ Z.snd = 0.16; sNoise(900 + Z.sp * 60, 2.5, 0.14, 0.035 + Z.sp * 0.0015, 'bandpass', { prio: true }); } }
+  return true;
+}
+// every frame: a pulley over the hands of everyone on a line (friends online too: their flag)
+function updateZips(){
+  let n = 0;
+  for (const c of CHARS){
+    if (!c.alive || !(c.zip || c.zipping) || !c.m.root.visible || n >= zipPulleys.length) continue;
+    let L = c.zip && c.zip.L;
+    if (!L){ if (!c._zl || game.time > c._zlT){ const z = zipClosest(c.pos.x, c.pos.y + ZIP_HANG, c.pos.z, 4); c._zl = z && z.L; c._zlT = game.time + 1; } L = c._zl; }
+    const g = zipPulleys[n++]; g.visible = true; g.position.set(c.pos.x, c.pos.y + ZIP_HANG, c.pos.z); if (L) g.rotation.y = Math.atan2(L.ux, L.uz);
+  }
+  for (; n < zipPulleys.length; n++) zipPulleys[n].visible = false;
+}
+// a bot with a long way to go takes a line that saves it the walk
+function botZipThink(b){
+  const P = b.zipPlan;
+  if (P){
+    if (b.mode !== 'walk' || (b.target && b.visible) || game.time > P.until || b.goalType === 'revive'){ b.zipPlan = null; return; }
+    const E = P.e ? P.L.b : P.L.a;
+    if (dxz(b.pos.x, b.pos.z, E.x, E.z) < 2.6){ b.zipPlan = null; b.zipAfter = P.after; zipOn(b, { L: P.L, t: P.e ? 1 - ZIP_END / P.L.hlen : ZIP_END / P.L.hlen, dir: P.e ? -1 : 1 }); return; }
+    b.goal = { x: E.x + 1.2, z: E.z + 1.2 }; b.goalType = 'zip'; b.lootTarget = null; b.lootCrate = null; b.carGoal = null;
+    return;
+  }
+  if (b.mode !== 'walk' || !b.goal || b.goalType === 'revive' || (b.target && b.visible) || game.time < (b.zipCheckT || 0)) return;
+  b.zipCheckT = game.time + 2;
+  const gx = b.goal.x, gz = b.goal.z, dg = dxz(b.pos.x, b.pos.z, gx, gz); if (dg < 60) return;
+  let best = null, gain = 30;
+  for (const L of ZIPS) for (const e of [0, 1]){
+    const E = e ? L.b : L.a, O = e ? L.a : L.b, dE = dxz(b.pos.x, b.pos.z, E.x, E.z); if (dE > 18) continue;
+    const g = dg - (dE + L.hlen * 0.36 + dxz(O.x, O.z, gx, gz)); if (g > gain){ gain = g; best = { L, e, after: { goal: b.goal, type: b.goalType }, until: game.time + 12 }; }
+  }
+  if (best){ b.zipPlan = best; botZipThink(b); }
 }
 
 /* =================== camera =================== */
@@ -5912,6 +6078,11 @@ function drawMap(ctx, W, cx, cz, range, names){
     ctx.beginPath(); ctx.moveTo(bus.start.x, bus.start.z); ctx.lineTo(bus.end.x, bus.end.z); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = '#ffc83d'; ctx.beginPath(); ctx.arc(bus.pos.x, bus.pos.z, 5 / s, 0, TAU); ctx.fill();
   }
+  // cable lines: the cable and a yellow dot at each pole
+  ctx.strokeStyle = 'rgba(43,38,34,0.85)'; ctx.lineWidth = 2 / s;
+  for (const L of ZIPS){ ctx.beginPath(); ctx.moveTo(L.a.x, L.a.z); ctx.lineTo(L.b.x, L.b.z); ctx.stroke(); }
+  ctx.fillStyle = '#ffc83d'; ctx.strokeStyle = '#2b2622'; ctx.lineWidth = 1.2 / s;
+  for (const L of ZIPS) for (const E of [L.a, L.b]){ ctx.beginPath(); ctx.arc(E.x, E.z, 3 / s, 0, TAU); ctx.fill(); ctx.stroke(); }
   if (names){
     ctx.font = `${14 / s}px Rubik, 'Segoe UI', sans-serif`; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
     for (const q of POIS){ ctx.lineWidth = 4 / s; ctx.strokeStyle = 'rgba(10,16,30,0.85)'; ctx.strokeText(q.name, q.x, q.z - q.r * 0.2); ctx.fillStyle = '#ffffff'; ctx.fillText(q.name, q.x, q.z - q.r * 0.2); }
@@ -6000,8 +6171,13 @@ function updateHUD(dt){
   const rvT = p.alive ? reviveTarget(p) : null;
   if (rvT) pr = `${KE}<span>Поднять напарника: <span class="rn">${esc(rvT.name)}</span></span>`;
   else if (p.alive && p.mode === 'walk' && !p.call && callTower(p)) pr = `${KE}<span>Вызвать дирижабль: <span class="rn">${esc(tokenNames(carried(p)))}</span> · ${CALL_T} с у вышки</span>`;
+  else if (p.alive && p.zip){
+    const Z = p.zip, left = Math.round((Z.dir > 0 ? 1 - Z.t : Z.t) * Z.L.hlen), where = `<span>→ <span class="rn">${esc(zipDest(Z))}</span> · ${left} м</span>`;
+    pr = touchMode ? where + '<span>· «Прыжок» — спрыгнуть, джойстик назад — развернуться</span>' : `<kbd>Пробел</kbd><span>спрыгнуть</span><kbd>S</kbd><span>назад</span>${where}`;
+  }
   else if (p.alive && p.mode === 'walk'){
-    const t = interactTarget(p);
+    const t = interactTarget(p), zn = t ? null : zipNear(p);
+    if (zn) pr = `${KE}<span>Канатная дорога → <span class="rn">${esc(zipDest(zn))}</span> · ${Math.round(zn.L.hlen)} м</span>`;
     if (t && t.kind === 'veh'){ const vh = t.o; pr = `${KE}<span>Сесть: <span class="rn">${vh.T.name}</span> · прочность ${Math.ceil(vh.hp / vh.T.hp * 100)}%</span>`; }
     else if (t && t.kind === 'crate'){ const CL = { drop: ['#ff7a6a', 'сброс припасов'], gold: ['#ffd35a', 'золотой ящик'], treasure: ['#c68bff', 'сокровище'], box: ['#ffd35a', 'ящик с припасами'] }[t.o.tier] || ['#ffd35a', 'ящик']; pr = `${KE}<span>Открыть <span class="rn" style="color:${CL[0]}">${CL[1]}</span></span>`; }
     else if (t){ const pk = t.o; pr = `${KE}<span>Подобрать <span class="rn" style="color:${itemColor(pk.item)}">${esc(itemLabel(pk.item))}</span>${pk.item.t === 'w' ? ' · ' + RAR[pk.item.rarity].n + weaponStatsLine(pk.item, p) : ''}${pk.item.t === 't' && GADGETS[pk.item.kind] ? '<span class="st">' + GADGETS[pk.item.kind].desc + '</span>' : ''}</span>`; }
@@ -6151,7 +6327,9 @@ function actInteract(p){
   const tw = p.mode === 'walk' && !p.call ? callTower(p) : null; if (tw){ p.call = { tw, t: 0 }; uiBlip(true); return; }
   if (p.mode === 'drive') exitVehicle(p, false);
   else if (p.mode === 'walk'){
+    if (p.zip){ zipOff(p, 'jump'); return; }
     const t = interactTarget(p);
+    if (!t){ const zn = zipNear(p); if (zn){ zipOn(p, zn); return; } }
     if (t && t.kind === 'veh') enterVehicle(p, t.o);
     else if (t && t.kind === 'crate') openCrate(p, t.o);
     else if (t && !pickUp(p, t.o)) centerMsg('', 'Инвентарь полон: выбери слот 2–6, чтобы заменить предмет', 1.8);
@@ -6369,7 +6547,7 @@ const game = { mode: 'br', state: 'menu', time: 0, paused: false, ended: false, 
 function clearMatch(){
   for (const ch of CHARS){ scene.remove(ch.m.root); for (const k in ch.m.M) ch.m.M[k].dispose(); }
   clearGadgets();
-  specHide(); clearTokens();
+  specHide(); clearTokens(); for (const g of zipPulleys) g.visible = false;
   CHARS = []; bots = []; player = null; mate = null; game.spectate = null; duoPing.on = false; pingMark.visible = false; clearMarks(); wheelUp(true);
   document.body.classList.remove('duo', 'nobuild'); clearCover();
   if (game.replay){ game.replay = null; $('replayUI').hidden = true; }
@@ -7999,9 +8177,9 @@ function netMyState(){
   const p = player; if (!p) return null;
   const v = p.alive && p.mode === 'drive' ? p.vehicle : null;
   const s = [r2(game.time), r2(p.pos.x), r2(p.pos.y), r2(p.pos.z), r1(p.vel.x), r1(p.vel.z), r2(p.yaw), r2(p.pitch),
-    // flags: 1 on the ground, 2 aiming, bits 2–4 the seat of the teammate being picked up (+1)
+    // flags: 1 on the ground, 2 aiming, bits 2–4 the seat of the teammate being picked up (+1), 32 on a cable line
     p.alive ? Math.max(0, NET_MODES.indexOf(p.mode)) : 6, Math.ceil(p.hp), Math.ceil(p.sh), itemCode(p),
-    (p.onGround ? 1 : 0) | (p.aiming ? 2 : 0) | (p.revive && typeof p.revive.tg.netSlot === 'number' ? (p.revive.tg.netSlot + 1) << 2 : 0),
+    (p.onGround ? 1 : 0) | (p.aiming ? 2 : 0) | (p.revive && typeof p.revive.tg.netSlot === 'number' ? (p.revive.tg.netSlot + 1) << 2 : 0) | (p.zip ? 32 : 0),
     p.revive ? r2(p.revive.t) : 0, net.swing, v ? vehicles.indexOf(v) : -1];
   if (v) s.push(r2(v.pos.x), r2(v.pos.y), r2(v.pos.z), r2(v.yaw), r2(v.pitch), r2(v.roll), r2(v.steer), r1(v.speed));
   return s;
@@ -8024,7 +8202,7 @@ function netWorld(budget){
   }
   let used = JSON.stringify(w).length;
   for (const b of list){
-    const e = [b.nid, r1(b.pos.x), r1(b.pos.y), r1(b.pos.z), r2(b.yaw), Math.max(0, NET_MODES.indexOf(b.mode)), itemCode(b), Math.ceil(b.hp), Math.ceil(b.sh), (b.onGround ? 1 : 0) | (b.aiming ? 2 : 0)];
+    const e = [b.nid, r1(b.pos.x), r1(b.pos.y), r1(b.pos.z), r2(b.yaw), Math.max(0, NET_MODES.indexOf(b.mode)), itemCode(b), Math.ceil(b.hp), Math.ceil(b.sh), (b.onGround ? 1 : 0) | (b.aiming ? 2 : 0) | (b.zip ? 32 : 0)];
     const l = JSON.stringify(e).length + 1; if (used + l > budget) break;
     used += l; w.b.push(e);
   }
@@ -8048,7 +8226,7 @@ function netPose(c, x, y, z, yaw, pitch, mode, item, hp, sh, fl){
   if (c.netPuppet && mode !== 'drive' && c.vehicle){ if (c.vehicle.driver === c) c.vehicle.driver = null; c.vehicle = null; }
   hp = netNum(hp, c.hp); sh = netNum(sh, c.sh);
   if (hp < c.hp - 0.5) c.hurtT = 0.12;
-  c.hp = hp; c.sh = sh; c.onGround = !!(fl & 1); c.aiming = !!(fl & 2);
+  c.hp = hp; c.sh = sh; c.onGround = !!(fl & 1); c.aiming = !!(fl & 2); c.zipping = !!(fl & 32);
   netItem(c, netNum(item) | 0);
 }
 function netUnseat(c){
@@ -9003,6 +9181,7 @@ function update(dt){
   updatePickups(dt);
   updateBuildAnims(dt);
   for (let i = 0; i < CHARS.length; i++){ const ch = CHARS[i]; if (ch.alive && ch.mode !== 'bus') animChar(ch, dt); }
+  updateZips();
   updateTraining(dt);
   updateTutorial(dt);
   statTick(dt);
@@ -9057,7 +9236,7 @@ function loop(now){
 window.addEventListener('resize', () => { renderer.setSize(window.innerWidth, window.innerHeight); camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); if (game.state === 'play') sizeMini(); });
 requestAnimationFrame(loop);
 
-window.ostrovDebug = { tokens, TOWERS, tokenTake, tokenReturn, respawnChar, updateTokens, net, netFrame, netPoll, netBegin, netJoin, netLeave, netHostStart, openOnline, netHandle, netWorld, netMyState, cid, netChar, toMenu, get remote(){ return net.remote; }, gadgets, deployGadget, GADGETS, domeBetween, traceShot, explodeAt, losBetween, randomSupply, botWantsPickup, get CHARS2(){ return CHARS; }, stormMesh, makeCharMesh, tod, evt, evtFx, startEvent, endEvent, planEvents, eventsTick, strike, pickStrike, CHALLENGES, weekChallenge, startChallenge, get chData(){ return chData; }, get chBackup(){ return chBackup; }, randomWeapon, replayTick, rec, startReplay, endReplay, replayFromEnd, recapHTML, cloud, sync, cloudStart, cloudPush, get xp(){ return xpData.xp; }, get wardrobeName(){ return wardrobe.name; }, board, boardLocal, pushMyRow, renderBoard, openBoard, finishMatch, cover, spawnCover, noBuild, xpData, addXP, levelInfo, renderLevel, get ms(){ return ms; }, get mate(){ return mate; }, duoCommand, duoPing, aliveTeams, knockDown, reviveChar, get daily(){ return daily; }, questEvent, genQuests, renderDaily, ensureDay, showEnd, updateCamera, updateHUD, tut, TUT, startTutorial, trees, get mapOpen2(){ return mapOpen; }, assist, updateAimAssist, aimVisible, get CHARS(){ return CHARS; }, renderer, scene, camera, sun, setTouch, TC, inputAxes, get buildMode(){ return buildMode; }, get mouseL(){ return mouseL; }, get mouseR(){ return mouseR; }, get mapOpen(){ return mapOpen; }, openCustom, closeCustom, custom, SHOW, get wardrobe(){ return wardrobe; }, playerLook, unlock, damage, openProfile, get profile(){ return profile; }, get ms(){ return ms; }, training, startTraining, startAim, spawnSparBot, fireWeapon, supportHeight, queryArea, WEAP, PROJ, crates, drops, projs, smokes, spawnAirdrop, launchProj, makeCrate, newWeapon, newThrow, newCons, placeBuild, buildTarget, enterVehicle, terrainH, vehicles, structs, settings, audio:() => ({ state: AC && AC.state, voices, music: MUS.on, mode: MUS.mode, bpm: MUS.bpm, prog: MUS.prog, lv: Object.assign({}, MUS.lv) }), game, storm, bus, get player(){ return player; }, get bots(){ return bots; }, startMatch, builds, pickups, update };
+window.ostrovDebug = { ZIPS, zipOn, zipNear, tokens, TOWERS, tokenTake, tokenReturn, respawnChar, updateTokens, net, netFrame, netPoll, netBegin, netJoin, netLeave, netHostStart, openOnline, netHandle, netWorld, netMyState, cid, netChar, toMenu, get remote(){ return net.remote; }, gadgets, deployGadget, GADGETS, domeBetween, traceShot, explodeAt, losBetween, randomSupply, botWantsPickup, get CHARS2(){ return CHARS; }, stormMesh, makeCharMesh, tod, evt, evtFx, startEvent, endEvent, planEvents, eventsTick, strike, pickStrike, CHALLENGES, weekChallenge, startChallenge, get chData(){ return chData; }, get chBackup(){ return chBackup; }, randomWeapon, replayTick, rec, startReplay, endReplay, replayFromEnd, recapHTML, cloud, sync, cloudStart, cloudPush, get xp(){ return xpData.xp; }, get wardrobeName(){ return wardrobe.name; }, board, boardLocal, pushMyRow, renderBoard, openBoard, finishMatch, cover, spawnCover, noBuild, xpData, addXP, levelInfo, renderLevel, get ms(){ return ms; }, get mate(){ return mate; }, duoCommand, duoPing, aliveTeams, knockDown, reviveChar, get daily(){ return daily; }, questEvent, genQuests, renderDaily, ensureDay, showEnd, updateCamera, updateHUD, tut, TUT, startTutorial, trees, get mapOpen2(){ return mapOpen; }, assist, updateAimAssist, aimVisible, get CHARS(){ return CHARS; }, renderer, scene, camera, sun, setTouch, TC, inputAxes, get buildMode(){ return buildMode; }, get mouseL(){ return mouseL; }, get mouseR(){ return mouseR; }, get mapOpen(){ return mapOpen; }, openCustom, closeCustom, custom, SHOW, get wardrobe(){ return wardrobe; }, playerLook, unlock, damage, openProfile, get profile(){ return profile; }, get ms(){ return ms; }, training, startTraining, startAim, spawnSparBot, fireWeapon, supportHeight, queryArea, WEAP, PROJ, crates, drops, projs, smokes, spawnAirdrop, launchProj, makeCrate, newWeapon, newThrow, newCons, placeBuild, buildTarget, enterVehicle, terrainH, vehicles, structs, settings, audio:() => ({ state: AC && AC.state, voices, music: MUS.on, mode: MUS.mode, bpm: MUS.bpm, prog: MUS.prog, lv: Object.assign({}, MUS.lv) }), game, storm, bus, get player(){ return player; }, get bots(){ return bots; }, startMatch, builds, pickups, update };
 }
 
 const hot = window.claude && window.claude.hot;
